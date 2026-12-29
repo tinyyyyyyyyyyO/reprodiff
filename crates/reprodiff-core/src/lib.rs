@@ -5,10 +5,19 @@
 //! and reporters are implemented in later phases against these contracts.
 //! See docs/adr/0001-architecture-and-ir.md.
 //!
-//! This crate has no dependencies.
+//! Phase 1 adds the comparison engine: [Engine] implements the dispatcher,
+//! strongest-probe selection, the BLAKE3 identical-content and
+//! identical-subtree fast paths, and filesystem traversal. The only
+//! dependency is blake3.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+
+mod engine;
+mod fallback;
+mod fscompare;
+
+pub use engine::{digest_bytes, Engine};
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -636,29 +645,32 @@ pub struct CompareOptions {
     pub limits: ResourceLimits,
 }
 
-/// Compares two filesystem paths. The engine that implements this is Phase 1 work.
+/// Compares two filesystem paths with the default [Engine].
+///
+/// Directories are traversed without following symbolic links. Symbolic links
+/// are compared by target. Permission bits and presence or absence of entries
+/// are reported. Regular files are dispatched to the strongest comparator.
+/// A missing root path is an I/O error. Limits that are hit become
+/// [TruncationWarning] values on the affected node rather than errors.
 pub fn compare_paths(
-    _left: &Path,
-    _right: &Path,
-    _options: &CompareOptions,
+    left: &Path,
+    right: &Path,
+    options: &CompareOptions,
 ) -> Result<DiffNode, CompareError> {
-    Err(CompareError::NoComparator {
-        path: "compare_paths is not implemented in Phase 0".to_string(),
-    })
+    Engine::new().compare_paths(left, right, options)
 }
 
-/// Compares two in-memory artifacts. The engine that implements this is Phase 1 work.
+/// Compares two in-memory artifacts with the default [Engine].
+///
+/// Byte-identical inputs with compatible modes return Identical without
+/// invoking a comparator. Otherwise the registered comparator with the
+/// strongest probe is used, falling back to byte comparison.
 pub fn compare_bytes(
     left: Artifact<'_>,
-    _right: Artifact<'_>,
-    _options: &CompareOptions,
+    right: Artifact<'_>,
+    options: &CompareOptions,
 ) -> Result<DiffNode, CompareError> {
-    Err(CompareError::NoComparator {
-        path: format!(
-            "compare_bytes is not implemented in Phase 0 ({})",
-            left.path
-        ),
-    })
+    Engine::new().compare_bytes(left, right, options)
 }
 
 #[cfg(test)]
@@ -740,14 +752,15 @@ mod tests {
     }
 
     #[test]
-    fn phase0_entry_points_report_not_implemented() {
+    fn entry_points_compare_identical_bytes() {
         let opts = CompareOptions::default();
-        assert!(compare_paths(Path::new("a"), Path::new("b"), &opts).is_err());
         let a = Artifact {
             path: "a",
             bytes: b"x",
             mode: None,
         };
-        assert!(compare_bytes(a, a, &opts).is_err());
+        let node = compare_bytes(a, a, &opts).unwrap();
+        assert_eq!(node.status, DiffStatus::Identical);
+        assert!(node.is_identical());
     }
 }
