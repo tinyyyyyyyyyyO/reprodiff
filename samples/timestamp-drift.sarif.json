@@ -23,20 +23,6 @@
       "properties": {"schema_version": 1},
       "results": [
       {
-        "ruleId": "COMPRESSION_HEADER_DIFF",
-        "level": "warning",
-        "message": {"text": "COMPRESSION_HEADER_DIFF: other(\"compressed-bytes\") differs: 582 bytes vs 586 bytes"},
-        "locations": [{"logicalLocations": [{"fullyQualifiedName": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz", "kind": "gzip"}], "physicalLocation": {"artifactLocation": {"uri": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz"}}}],
-        "properties": {"remediation": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n.", "status": "modified"}
-      },
-      {
-        "ruleId": "COMPRESSION_HEADER_DIFF",
-        "level": "warning",
-        "message": {"text": "COMPRESSION_HEADER_DIFF: other(\"compressed-bytes\") differs: 710 bytes vs 713 bytes"},
-        "locations": [{"logicalLocations": [{"fullyQualifiedName": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz", "kind": "gzip"}], "physicalLocation": {"artifactLocation": {"uri": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz"}}}],
-        "properties": {"remediation": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n.", "status": "modified"}
-      },
-      {
         "ruleId": "TIMESTAMP_DRIFT",
         "level": "warning",
         "message": {"text": "TIMESTAMP_DRIFT: mtime differs: 1700000000 vs 1700000001"},

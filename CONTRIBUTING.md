@@ -87,7 +87,6 @@ Add `--rebuild-binaries` only when you intentionally recompile the ELF fixtures 
 ## Good first issues
 
 - Label identical ELF, archive, and other structured files with their real `NodeKind` on the identical-byte fast path.
-- Do not attach `COMPRESSION_HEADER_DIFF` when the decompressed payload itself changed.
 - Stream nested decompression so large archives use less memory.
 - Compare children of one-sided directories in parallel with the same deterministic budget replay.
 - Windows junction and reparse-point coverage. No Windows host was available during development.

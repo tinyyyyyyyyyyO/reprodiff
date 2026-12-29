@@ -177,6 +177,15 @@ pub fn is_deb(data: &[u8]) -> bool {
     name.trim_end().trim_end_matches('/') == "debian-binary"
 }
 
+/// Parses a Unix ar archive or Debian package for single-artifact inspection.
+pub fn parse_ar(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -> ParsedArchive {
+    let (members, error, warnings) = parse_ar_members(data, path, budget);
+    let mut archive = to_archive(members);
+    archive.error = error;
+    archive.warnings = warnings;
+    archive
+}
+
 fn to_archive(raw: Vec<RawMember>) -> ParsedArchive {
     let mut a = ParsedArchive::default();
     for (i, m) in raw.into_iter().enumerate() {

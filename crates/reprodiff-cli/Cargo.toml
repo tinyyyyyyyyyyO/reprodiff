@@ -15,3 +15,6 @@ path = "src/main.rs"
 reprodiff-core = { path = "../reprodiff-core" }
 reprodiff-classify = { path = "../reprodiff-classify" }
 reprodiff-report = { path = "../reprodiff-report" }
+
+[dev-dependencies]
+flate2 = { version = "1.2.0", default-features = false, features = ["rust_backend"] }

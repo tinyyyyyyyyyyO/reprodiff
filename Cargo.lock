@@ -676,14 +676,17 @@ name = "reprodiff-classify"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "flate2",
  "reprodiff-core",
  "reprodiff-formats",
+ "zip",
 ]
 
 [[package]]
 name = "reprodiff-cli"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "reprodiff-classify",
  "reprodiff-core",
  "reprodiff-report",

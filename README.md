@@ -28,13 +28,15 @@ Root causes:
   TIMESTAMP_DRIFT (1)
     - fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz!/gzip!/pkg/config.txt: mtime differs: 1700000000 vs 1700000001
     fix: Normalize timestamps, for example with SOURCE_DATE_EPOCH or by clamping mtimes.
-  COMPRESSION_HEADER_DIFF (2)
-    - fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz: other("compressed-bytes") differs: 582 bytes vs 586 bytes
-    - fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz: other("compressed-bytes") differs: 710 bytes vs 713 bytes
-    fix: Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n.
 ```
 
 The full tree, plus JSON, Markdown, SARIF, and `inspect` output, is in [`samples/`](samples/).
+
+## Compression differences
+
+For gzip, zstd, xz, and bzip2, reprodiff first compares the BLAKE3 hashes of the decompressed payloads. `COMPRESSION_HEADER_DIFF` marks identical decompressed content with different compressed bytes or wrapper metadata; use `--ignore-noise compression-header` (or the equivalent `compression`) to ignore it. Changed text or binary payloads produce `CONTENT_DIFF`, which that filter does not remove. If decompression fails or reaches a limit, the difference is conservatively reported as `CONTENT_DIFF`.
+
+A changed structured payload, such as a tar archive inside gzip, keeps the more specific causes found inside it. For example, a timestamp-only change inside a `.tar.gz` reports `TIMESTAMP_DRIFT`, not `CONTENT_DIFF`, even though the decompressed bytes differ. If both the payload and the gzip header change, the report gives the payload's causes; the header differences remain in the detailed metadata.
 
 ## Library usage
 
@@ -85,9 +87,8 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md).
 ## Limitations
 
 - macOS and Windows are covered by the CI draft but were not run. Only Linux x86_64 was tested.
-- The identical-byte fast path labels a node `NodeKind::File` even when the bytes are an ELF or archive. The structural kind appears once the bytes differ.
-- `COMPRESSION_HEADER_DIFF` is also attached when a gzip stream's compressed bytes differ because the decompressed payload changed.
-- Peak memory for large nested archives is several times the input size, because decompressed members are held in memory.
+- **Identical-file fast path.** When `reprodiff diff` finds byte-identical files and no permission difference, it returns an identical node labeled as a plain file (`file`, `NodeKind::File`) without unpacking it. This includes identical ELF, Mach-O, PE, Wasm, and archive files. `diff` reports the specific format when the bytes differ. The separate `reprodiff inspect` command detects and parses those formats regardless. Inside two different gzip streams with identical decompressed payloads, the payload child is also recorded as identical without further unpacking.
+- **Memory use.** The recorded comparison of two differing nested archives, 50,155,520 bytes per side, peaked at **220,556 KiB RSS** (about 215 MiB), roughly **4.4 times** the size of one input. The identical pair used 100,820 KiB. Both sides and their decompressed nested members are held in memory, so memory use grows with input size and nesting. This figure is one measurement, not an upper bound.
 - One-sided directories (present on only one side) are listed sequentially. Two-sided directory comparison and subtree hashing run in parallel.
 - Directory symlink-loop fixtures use `*.symlink` placeholder files. Real filesystem symlink loops are covered by a unit test. Symlinks are never followed.
 - The name `reprodiff` was unused on crates.io and Homebrew core at the Phase 0 audit. Check again before publishing.
@@ -97,7 +98,6 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 - Streaming decompression that does not keep every nested member in memory.
 - Parallel listing of one-sided directories.
-- More precise separation of compression-header changes from payload changes.
 - macOS and Windows verification.
 
 ## License

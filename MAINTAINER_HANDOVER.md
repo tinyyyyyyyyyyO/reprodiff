@@ -30,7 +30,9 @@ cargo test --workspace --locked
 cargo run --locked -p reprodiff-fixtures --bin license-check
 cargo build --locked -p reprodiff-cli --release
 ./target/release/reprodiff diff fixtures/pairs/timestamp-drift-nested-tar-gz/left fixtures/pairs/timestamp-drift-nested-tar-gz/right
+cargo test --locked -p reprodiff-cli --test gzip_regression --test inspect_formats
 ./target/release/reprodiff inspect fixtures/compiled/bin/path_build_left
+./target/release/reprodiff inspect fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz
 ```
 
 Sample outputs are in `samples/`. Benchmarks are in `docs/benchmarks-2026-12-29.md`.
@@ -67,10 +69,10 @@ The checked-in ELF fixtures are Linux binaries, so they still exercise the ELF p
 
 ## Known edge cases
 
-- A nested gzip around a timestamp-changed tar can also report `COMPRESSION_HEADER_DIFF`, because the compressed bytes changed. The same label appears when the decompressed payload changed.
+- Compression wrappers record BLAKE3 digests of their decompressed payloads. Differing wrapper bytes are labeled `COMPRESSION_HEADER_DIFF` only when those decompressed payloads are completely and successfully decoded and identical. If a structured payload changes, its inner causes are preserved: a timestamp-only change in a `.tar.gz` remains `TIMESTAMP_DRIFT`. If a payload and its wrapper header both change, only the payload causes are reported, while the header differences remain in metadata.
 - ELF path-leak pairs also surface `BINARY_STRUCTURE_DIFF` or `CONTENT_DIFF` because debug and build-id bytes change. The fixture test requires the expected causes to be present, and allows extra causes.
-- The identical-byte fast path reports `NodeKind::File`.
-- Large nested archives keep decompressed members in memory. The measured 50 MB nested pair peaked around 215 MiB RSS.
+- **Identical-file fast path.** When `reprodiff diff` finds byte-identical files and no permission difference, it returns an identical node labeled as a plain file (`file`, `NodeKind::File`) without unpacking it. This includes identical ELF, Mach-O, PE, Wasm, and archive files. `diff` reports the specific format when the bytes differ. The separate `reprodiff inspect` command detects and parses those formats regardless. Inside two different gzip streams with identical decompressed payloads, the payload child is also recorded as identical without further unpacking.
+- **Memory use.** The recorded comparison of two differing nested archives, 50,155,520 bytes per side, peaked at **220,556 KiB RSS** (about 215 MiB), roughly **4.4 times** the size of one input. The identical pair used 100,820 KiB. Both sides and their decompressed nested members are held in memory, so memory use grows with input size and nesting. This figure is one measurement, not an upper bound.
 - `cargo-deny` is not installed on the development host. The in-tree `license-check` binary uses the same allow-list as `deny.toml`.
 - `reprodiff --help` previously claimed directories and archives were unsupported. That text was corrected.
 

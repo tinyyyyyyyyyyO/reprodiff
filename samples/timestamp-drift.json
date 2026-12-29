@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "tool": "reprodiff",
-  "root_causes": ["TIMESTAMP_DRIFT", "COMPRESSION_HEADER_DIFF"],
+  "root_causes": ["TIMESTAMP_DRIFT"],
   "root": {
     "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left",
     "kind": "directory",
@@ -18,12 +18,8 @@
         "status": "modified",
         "left_digest": "4459afda71174a47cf523d3806ae58e238f48dfc6468fc65d210476f24cfc423",
         "right_digest": "84c062dbeee157d4dbdbda793f274cf6ebaa253009fae9ea329c4f0c75b847ee",
-        "metadata": [
-          {"key": "compressed-bytes", "left": "582 bytes", "right": "586 bytes"}
-        ],
-        "findings": [
-          {"cause": "COMPRESSION_HEADER_DIFF", "detail": "other(\"compressed-bytes\") differs: 582 bytes vs 586 bytes", "remediation": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n."}
-        ],
+        "metadata": [],
+        "findings": [],
         "warnings": [],
         "children": [
           {
@@ -43,12 +39,9 @@
                 "left_digest": null,
                 "right_digest": null,
                 "metadata": [
-                  {"key": "size", "left": "710", "right": "713"},
-                  {"key": "compressed-bytes", "left": "710 bytes", "right": "713 bytes"}
+                  {"key": "size", "left": "710", "right": "713"}
                 ],
-                "findings": [
-                  {"cause": "COMPRESSION_HEADER_DIFF", "detail": "other(\"compressed-bytes\") differs: 710 bytes vs 713 bytes", "remediation": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n."}
-                ],
+                "findings": [],
                 "warnings": [],
                 "children": [
                   {

@@ -35,7 +35,7 @@ SHA-256: left `927f8eac48c16d8da6d1bdb7b5f752f316698342f3cf2f6065dbf5012419a30e`
 | nested 50 MB, differing | 10 | 171.91 ms | 167.25 ms | 176.66 ms | 1 | 220,556 KiB |
 | nested 50 MB, identical (same file twice) | 10 | 75.82 ms | 73.15 ms | 82.78 ms | 0 | 100,820 KiB |
 
-The differing run reported `TIMESTAMP_DRIFT` (1), `COMPRESSION_HEADER_DIFF` (2), and `CONTENT_DIFF` (2). The two `COMPRESSION_HEADER_DIFF` findings are on the inner gzip streams whose decompressed content changed; the compressed bytes differ because the payload differs, not because of a header field. Treat that label as a side effect when the payload itself changed.
+The differing run reported `TIMESTAMP_DRIFT` (1), `COMPRESSION_HEADER_DIFF` (2), and `CONTENT_DIFF` (2). The two `COMPRESSION_HEADER_DIFF` findings are on the inner gzip streams whose decompressed content changed; the compressed bytes differ because the payload differs, not because of a header field. Treat that label as a side effect when the payload itself changed. This classification was recorded before the compression-classification fix; the current classifier omits those side-effect labels. The timings and memory figures above are the original measurements and were not rerun after that fix.
 
 Peak RSS is about 4.4 times the 50 MB input on the differing run, because the outer tar, each decompressed inner tar, and both sides are held in memory.
 

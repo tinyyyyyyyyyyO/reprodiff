@@ -47,7 +47,7 @@ OPTIONS FOR diff:
     -V, --version                        Print version
 
 CAUSE TOKENS:
-    timestamp, ordering, metadata, compression, path-leak, build-id,
+    timestamp, ordering, metadata, compression (alias compression-header), path-leak, build-id,
     binary-structure, content
 
 EXIT CODES:

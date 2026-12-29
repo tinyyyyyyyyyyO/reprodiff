@@ -395,12 +395,17 @@ impl Comparator for CompressionComparator {
         }
 
         let mut node = DiffNode::leaf(left.path, kind, DiffStatus::Identical);
+        let ld = decompress_bounded(format, left.bytes, ctx.budget);
+        let rd = decompress_bounded(format, right.bytes, ctx.budget);
+
+        // Compare decompressed payloads before considering wrapper metadata.
+        let left_decoded = crate::common::digest(&ld.bytes);
+        let right_decoded = crate::common::digest(&rd.bytes);
+        let same_decoded = left_decoded == right_decoded && ld.bytes == rd.bytes;
+
         let lm = wrapper_meta(format, left.bytes);
         let rm = wrapper_meta(format, right.bytes);
         node.metadata = diff_meta(&lm, &rm);
-
-        let ld = decompress_bounded(format, left.bytes, ctx.budget);
-        let rd = decompress_bounded(format, right.bytes, ctx.budget);
 
         for (side, d) in [("left", &ld), ("right", &rd)] {
             if let Some(l) = &d.limit {
@@ -444,7 +449,7 @@ impl Comparator for CompressionComparator {
 
         let child_path = nested_path(left.path, format.name());
         let next_depth = ctx.depth.saturating_add(1);
-        let mut child = if ld.bytes == rd.bytes && !truncated {
+        let mut child = if same_decoded && !truncated {
             DiffNode::leaf(child_path, NodeKind::Binary, DiffStatus::Identical)
         } else if let Err(e) = ctx.budget.check_depth(next_depth) {
             let mut c = DiffNode::leaf(
@@ -471,8 +476,12 @@ impl Comparator for CompressionComparator {
                 },
             )?
         };
+        // Record the decompressed digests so the classifier can distinguish
+        // compression-only changes, including wrappers stored inside archives.
+        child.left_digest = Some(left_decoded);
+        child.right_digest = Some(right_decoded);
         if truncated {
-            child.status = if ld.bytes == rd.bytes {
+            child.status = if same_decoded {
                 child.status
             } else {
                 DiffStatus::Modified
@@ -489,7 +498,7 @@ impl Comparator for CompressionComparator {
         }
         // Identical decompressed content with different compressed bytes is
         // still a modification of the wrapper; metadata captures header fields.
-        if left.bytes != right.bytes && node.metadata.is_empty() {
+        if same_decoded && !truncated && left.bytes != right.bytes && node.metadata.is_empty() {
             node.metadata.push(MetadataDiff {
                 key: MetadataKey::Other("compressed-bytes".into()),
                 left: Some(format!("{} bytes", left.bytes.len())),

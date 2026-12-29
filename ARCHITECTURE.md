@@ -40,6 +40,10 @@ A `DiffNode` has a logical path (`outer!/inner/member` for nested entries), a `N
 
 Every file payload is hashed with BLAKE3. Directories are hashed as a Merkle tree over entry kind, permission bits, names, symlink targets, and child digests. If both directory digests match, the directory is reported identical without comparing children one by one. Identical archive members are skipped the same way through the byte fast path.
 
+Compression handlers decompress both sides and record the BLAKE3 digests of the decompressed payloads on the payload child node. The classifier uses those digests and any decompression warnings to decide whether the wrapper difference is compression noise.
+
+`reprodiff inspect` parses a single ELF, Mach-O, PE, or Wasm file, or an archive or compression wrapper. It recursively inspects archive members and decompressed content with one shared default resource budget, lists up to 100 entries per archive, and never extracts files or follows stored symbolic links.
+
 ## Directory traversal and threads
 
 Directory children and directory subtree hashing run in parallel with `rayon`. The result is the same as a sequential walk:

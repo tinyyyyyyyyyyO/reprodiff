@@ -20,6 +20,8 @@ use reprodiff_formats::common::{digest, find_build_paths, is_text, printable_str
 use reprodiff_formats::detect::detect_kind;
 use std::path::Path;
 
+mod inspect_archive;
+
 fn has_cause(node: &DiffNode, cause: RootCause) -> bool {
     node.findings.iter().any(|f| f.cause == cause)
 }
@@ -128,6 +130,103 @@ fn is_executable(kind: NodeKind) -> bool {
     )
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DecodedPayload {
+    Identical,
+    Changed,
+    Incomplete,
+}
+
+/// Determines whether a compression wrapper's decompressed payload changed.
+fn decoded_payload(node: &DiffNode) -> DecodedPayload {
+    if !is_compression_wrapper(node.kind) {
+        return DecodedPayload::Incomplete;
+    }
+    let failed = node.metadata.iter().any(|m| {
+        matches!(&m.key, MetadataKey::Other(name)
+            if name == "left-decompress-error" || name == "right-decompress-error")
+    });
+    if failed || !node.warnings.is_empty() || node.status == DiffStatus::TypeChanged {
+        return DecodedPayload::Incomplete;
+    }
+    let Some(child) = node.children.first() else {
+        return DecodedPayload::Incomplete;
+    };
+    match (child.left_digest, child.right_digest) {
+        (Some(l), Some(r)) if l != r => DecodedPayload::Changed,
+        (Some(_), Some(_)) => DecodedPayload::Identical,
+        _ if child.status == DiffStatus::Identical && child.is_identical() => {
+            // Trees without recorded digests: only a fully identical wrapper
+            // payload supports treating the difference as compression noise.
+            DecodedPayload::Identical
+        }
+        _ => DecodedPayload::Changed,
+    }
+}
+
+fn classify_compression(node: &mut DiffNode, decoded: DecodedPayload) {
+    match decoded {
+        DecodedPayload::Identical => {
+            if node.status != DiffStatus::Identical
+                && !has_cause(node, RootCause::CompressionHeaderDiff)
+            {
+                add(
+                    node,
+                    RootCause::CompressionHeaderDiff,
+                    Some(format!(
+                        "{} decompressed content is identical; compressed bytes or header differ",
+                        node.kind.as_str()
+                    )),
+                );
+            }
+        }
+        DecodedPayload::Incomplete => {
+            node.findings
+                .retain(|f| f.cause != RootCause::CompressionHeaderDiff);
+            if !has_cause(node, RootCause::ContentDiff) {
+                let detail = if node.status == DiffStatus::TypeChanged {
+                    "artifact kind changed".to_string()
+                } else {
+                    format!(
+                        "{} content differs; decompressed equality could not be established",
+                        node.kind.as_str()
+                    )
+                };
+                add(node, RootCause::ContentDiff, Some(detail));
+            }
+        }
+        DecodedPayload::Changed => {
+            node.findings
+                .retain(|f| f.cause != RootCause::CompressionHeaderDiff);
+            let inner = node.children.first();
+            let inner_causes = inner.map(DiffNode::causes).unwrap_or_default();
+            let generic = inner.is_none_or(|c| {
+                matches!(
+                    c.kind,
+                    NodeKind::Text | NodeKind::Binary | NodeKind::File | NodeKind::ArchiveEntry
+                )
+            });
+            let has_content = inner_causes.contains(&RootCause::ContentDiff);
+            // Structured inner artifacts keep their specific causes (for example
+            // a timestamp change inside a .tar.gz). Generic payloads and changes
+            // that no inner finding explains are content differences.
+            if (generic || inner_causes.is_empty())
+                && !has_content
+                && !has_cause(node, RootCause::ContentDiff)
+            {
+                add(
+                    node,
+                    RootCause::ContentDiff,
+                    Some(format!(
+                        "{} decompressed content differs",
+                        node.kind.as_str()
+                    )),
+                );
+            }
+        }
+    }
+}
+
 fn classify_node(node: &mut DiffNode) {
     for child in &mut node.children {
         classify_node(child);
@@ -162,6 +261,13 @@ fn classify_node(node: &mut DiffNode) {
         return;
     }
 
+    let compression = is_compression_wrapper(node.kind)
+        && !matches!(node.status, DiffStatus::Added | DiffStatus::Removed);
+    let decoded = decoded_payload(node);
+    if compression {
+        classify_compression(node, decoded);
+    }
+
     // Path leaks in textual differences.
     if matches!(node.kind, NodeKind::Text | NodeKind::Json | NodeKind::Toml)
         || node
@@ -185,19 +291,11 @@ fn classify_node(node: &mut DiffNode) {
 
     let causes_now = subtree_causes(node);
     let only_ordering = causes_now == vec![RootCause::OrderingDrift];
-    let only_compression = !causes_now.is_empty()
-        && causes_now.iter().all(|c| {
-            matches!(
-                c,
-                RootCause::CompressionHeaderDiff | RootCause::TimestampDrift
-            )
-        })
-        && is_compression_wrapper(node.kind);
     let text_like = matches!(node.kind, NodeKind::Text | NodeKind::Json | NodeKind::Toml);
     let detail_of_classified_parent = node.path.contains("!/formatting");
     if node.status != DiffStatus::Identical
         && !detail_of_classified_parent
-        && !only_compression
+        && !compression
         && (!subtree_has_findings(node)
             || (text_like
                 && !only_ordering
@@ -345,9 +443,26 @@ fn hazard(id: &str, cause: Option<RootCause>, detail: impl Into<String>) -> Haza
     }
 }
 
+fn inspection_kind(bytes: &[u8], path: &str) -> NodeKind {
+    inspect_archive::container_kind(bytes).unwrap_or_else(|| detect_kind(bytes, path))
+}
+
 /// Inspects a single artifact for structure and reproducibility hazards.
+///
+/// Archives and compression wrappers are parsed and recursively inspected
+/// within the default resource limits. Nothing is extracted to the filesystem.
 pub fn inspect(path: &str, bytes: &[u8]) -> Inspection {
-    let kind = detect_kind(bytes, path);
+    let mut budget = reprodiff_core::Budget::new(reprodiff_core::ResourceLimits::default());
+    inspect_at(path, bytes, 0, &mut budget)
+}
+
+fn inspect_at(
+    path: &str,
+    bytes: &[u8],
+    depth: u32,
+    budget: &mut reprodiff_core::Budget,
+) -> Inspection {
+    let kind = inspection_kind(bytes, path);
     let mut summary = Vec::new();
     let mut hazards = Vec::new();
 
@@ -362,7 +477,12 @@ pub fn inspect(path: &str, bytes: &[u8]) -> Inspection {
                             summary.push(format!("universal binary with {} slices", slices.len()));
                             for s in &slices {
                                 summary.push(format!("slice {}: {} bytes", s.arch, s.data.len()));
-                                let sub = inspect(&format!("{path}!/arch/{}", s.arch), &s.data);
+                                let sub = inspect_at(
+                                    &format!("{path}!/arch/{}", s.arch),
+                                    &s.data,
+                                    depth,
+                                    budget,
+                                );
                                 for h in sub.hazards {
                                     hazards.push(Hazard {
                                         id: h.id,
@@ -459,6 +579,24 @@ pub fn inspect(path: &str, bytes: &[u8]) -> Inspection {
                 ));
             }
         },
+        NodeKind::Gzip
+        | NodeKind::Zstd
+        | NodeKind::Xz
+        | NodeKind::Bzip2
+        | NodeKind::Tar
+        | NodeKind::Zip
+        | NodeKind::Ar
+        | NodeKind::Deb => {
+            inspect_archive::inspect_container(
+                path,
+                bytes,
+                kind,
+                depth,
+                budget,
+                &mut summary,
+                &mut hazards,
+            );
+        }
         NodeKind::Json | NodeKind::Toml | NodeKind::Text => {
             let text = String::from_utf8_lossy(bytes);
             summary.push(format!("lines: {}", text.lines().count()));

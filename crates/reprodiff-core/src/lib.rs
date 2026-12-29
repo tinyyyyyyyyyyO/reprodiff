@@ -257,6 +257,9 @@ impl RootCause {
     /// Parses a CLI token or screaming-snake identifier, case-insensitively.
     pub fn parse(token: &str) -> Option<RootCause> {
         let t = token.trim().to_ascii_lowercase();
+        if t == "compression-header" {
+            return Some(RootCause::CompressionHeaderDiff);
+        }
         RootCause::ALL
             .into_iter()
             .find(|c| c.cli_token() == t || c.as_str().to_ascii_lowercase() == t)
