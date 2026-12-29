@@ -1,0 +1,22 @@
+Root causes:
+  COMPRESSION_HEADER_DIFF (1)
+    - fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz: other("compressed-bytes") differs: 727 bytes vs 728 bytes
+    fix: Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n.
+  CONTENT_DIFF (1)
+    - fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./etc/demo/demo.conf!/$.enabled: toml content differs
+    fix: Inspect the payload difference; the content itself differs.
+
+~ fixtures/pairs/content-diff-deb/left [directory] modified
+└── ~ fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb [deb] modified
+    ├──   fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/debian-binary [archive-entry] identical
+    ├──   fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/control.tar.gz [archive-entry] identical
+    └── ~ fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz [gzip] modified
+        ├── size: 727 -> 728
+        ├── compressed-bytes: 727 bytes -> 728 bytes
+        ├── finding COMPRESSION_HEADER_DIFF: other("compressed-bytes") differs: 727 bytes vs 728 bytes
+        └── ~ fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip [tar] modified
+            ├──   fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./usr/share/demo/data.txt [archive-entry] identical
+            └── ~ fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./etc/demo/demo.conf [toml] modified
+                └── ~ fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./etc/demo/demo.conf!/$.enabled [toml] modified
+                    ├── value: 1 -> 0
+                    └── finding CONTENT_DIFF: toml content differs

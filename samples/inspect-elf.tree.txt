@@ -1,0 +1,22 @@
+inspect: fixtures/pairs/path-leak-build-id-elf/left/prog
+kind: elf
+size: 16944 bytes
+blake3: 60c79b30dc51cd3b7a81baa1dfbdb5f6b710291e96a8452935aba4b02bfa74cd
+summary:
+  architecture: X86_64
+  class: 64-bit
+  endianness: little
+  object-kind: Dynamic
+  entry: 0x1050
+  flags: Elf { os_abi: 0, abi_version: 0, e_flags: 0 }
+  sections: 36
+  symbols: 35
+  imports: 6
+  exports: 0
+  libraries: libc.so.6
+  build-id: bada65c56145fe6ed7e58756334722e184dcebff
+hazards: 2
+  - build-id-present [BUILD_ID_OR_UUID_DIFF]: build-id bada65c56145fe6ed7e58756334722e184dcebff is present; it is a hazard if derived from non-deterministic inputs
+    fix: Check whether the build id or UUID is derived from non-deterministic inputs.
+  - path-leak [PATH_LEAK]: embedded absolute build path: /build/left
+    fix: Remap build paths, for example with -ffile-prefix-map or --remap-path-prefix.

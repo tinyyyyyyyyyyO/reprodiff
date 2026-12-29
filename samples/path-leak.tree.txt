@@ -1,0 +1,54 @@
+Root causes:
+  PATH_LEAK (1)
+    - fixtures/pairs/path-leak-build-id-elf/left/prog: embedded build path differs: /build/left, /build/right
+    fix: Remap build paths, for example with -ffile-prefix-map or --remap-path-prefix.
+  BUILD_ID_OR_UUID_DIFF (1)
+    - fixtures/pairs/path-leak-build-id-elf/left/prog: build-id differs: bada65c56145fe6ed7e58756334722e184dcebff vs a09a7c702928e73897b75d25a68c2115c7ed7e06
+    fix: Check whether the build id or UUID is derived from non-deterministic inputs.
+  BINARY_STRUCTURE_DIFF (9)
+    - fixtures/pairs/path-leak-build-id-elf/left/prog: sections (3 changed: .debug_line, .debug_line_str, .note.gnu.build-id)
+    - fixtures/pairs/path-leak-build-id-elf/left/prog!/build-id: elf content differs
+    - fixtures/pairs/path-leak-build-id-elf/left/prog!/sections/.debug_line: elf content differs
+    - fixtures/pairs/path-leak-build-id-elf/left/prog!/sections/.debug_line_str: elf content differs
+    - fixtures/pairs/path-leak-build-id-elf/left/prog!/sections/.note.gnu.build-id: elf content differs
+    - fixtures/pairs/path-leak-build-id-elf/left/prog!/strings//build/left: present only on the left
+    - fixtures/pairs/path-leak-build-id-elf/left/prog!/strings/V3G": present only on the left
+    - fixtures/pairs/path-leak-build-id-elf/left/prog!/strings//build/right: present only on the right
+    - fixtures/pairs/path-leak-build-id-elf/left/prog!/strings/|p)(: present only on the right
+    fix: Inspect the changed sections, symbols, or imports; the compiled output differs structurally.
+  CONTENT_DIFF (1)
+    - fixtures/pairs/path-leak-build-id-elf/left/prog: payload differs; first differing byte at offset 896 (left 16944 bytes, right 16944 bytes)
+    fix: Inspect the payload difference; the content itself differs.
+
+~ fixtures/pairs/path-leak-build-id-elf/left [directory] modified
+└── ~ fixtures/pairs/path-leak-build-id-elf/left/prog [elf] modified
+    ├── finding PATH_LEAK: embedded build path differs: /build/left, /build/right
+    ├── finding BUILD_ID_OR_UUID_DIFF: build-id differs: bada65c56145fe6ed7e58756334722e184dcebff vs a09a7c702928e73897b75d25a68c2115c7ed7e06
+    ├── finding BINARY_STRUCTURE_DIFF: sections (3 changed: .debug_line, .debug_line_str, .note.gnu.build-id)
+    ├── finding CONTENT_DIFF: payload differs; first differing byte at offset 896 (left 16944 bytes, right 16944 bytes)
+    ├── ~ fixtures/pairs/path-leak-build-id-elf/left/prog!/build-id [elf] modified
+    │   ├── build-id: bada65c56145fe6ed7e58756334722e184dcebff -> a09a7c702928e73897b75d25a68c2115c7ed7e06
+    │   └── finding BINARY_STRUCTURE_DIFF: elf content differs
+    ├── ~ fixtures/pairs/path-leak-build-id-elf/left/prog!/sections [elf] modified
+    │   ├── ~ fixtures/pairs/path-leak-build-id-elf/left/prog!/sections/.debug_line [elf] modified
+    │   │   ├── sections: size=108 hash=a0f7fa23720fa23a kind=Other flags=Elf { sh_flags: 0 } -> size=108 hash=e8ab00e61a55d3e5 kind=Other flags=Elf { sh_flags: 0 }
+    │   │   └── finding BINARY_STRUCTURE_DIFF: elf content differs
+    │   ├── ~ fixtures/pairs/path-leak-build-id-elf/left/prog!/sections/.debug_line_str [elf] modified
+    │   │   ├── sections: size=46 hash=b26665a62c82a59c kind=OtherString flags=Elf { sh_flags: 48 } -> size=47 hash=1cf213397d76db8e kind=OtherString flags=Elf { sh_flags: 48 }
+    │   │   └── finding BINARY_STRUCTURE_DIFF: elf content differs
+    │   └── ~ fixtures/pairs/path-leak-build-id-elf/left/prog!/sections/.note.gnu.build-id [elf] modified
+    │       ├── sections: size=36 hash=dda239cc588e18c5 kind=Note flags=Elf { sh_flags: 2 } -> size=36 hash=b0555758091b96dc kind=Note flags=Elf { sh_flags: 2 }
+    │       └── finding BINARY_STRUCTURE_DIFF: elf content differs
+    └── ~ fixtures/pairs/path-leak-build-id-elf/left/prog!/strings [elf] modified
+        ├── - fixtures/pairs/path-leak-build-id-elf/left/prog!/strings//build/left [elf] removed
+        │   ├── string: /build/left
+        │   └── finding BINARY_STRUCTURE_DIFF: present only on the left
+        ├── - fixtures/pairs/path-leak-build-id-elf/left/prog!/strings/V3G" [elf] removed
+        │   ├── string: V3G"
+        │   └── finding BINARY_STRUCTURE_DIFF: present only on the left
+        ├── + fixtures/pairs/path-leak-build-id-elf/left/prog!/strings//build/right [elf] added
+        │   ├── string: <absent> -> /build/right
+        │   └── finding BINARY_STRUCTURE_DIFF: present only on the right
+        └── + fixtures/pairs/path-leak-build-id-elf/left/prog!/strings/|p)( [elf] added
+            ├── string: <absent> -> |p)(
+            └── finding BINARY_STRUCTURE_DIFF: present only on the right

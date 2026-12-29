@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "tool": "reprodiff",
+  "root_causes": ["TIMESTAMP_DRIFT", "COMPRESSION_HEADER_DIFF"],
+  "root": {
+    "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left",
+    "kind": "directory",
+    "status": "modified",
+    "left_digest": "9c85c7c911953b3b7ca3f5354cc2822b3b85f0a0c147e27ae5d39748f248c32c",
+    "right_digest": "78812a2a41d2d135a977468b12f35d4041612bb2a8b9be3aee0fa8f4b33d86b3",
+    "metadata": [],
+    "findings": [],
+    "warnings": [],
+    "children": [
+      {
+        "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz",
+        "kind": "gzip",
+        "status": "modified",
+        "left_digest": "4459afda71174a47cf523d3806ae58e238f48dfc6468fc65d210476f24cfc423",
+        "right_digest": "84c062dbeee157d4dbdbda793f274cf6ebaa253009fae9ea329c4f0c75b847ee",
+        "metadata": [
+          {"key": "compressed-bytes", "left": "582 bytes", "right": "586 bytes"}
+        ],
+        "findings": [
+          {"cause": "COMPRESSION_HEADER_DIFF", "detail": "other(\"compressed-bytes\") differs: 582 bytes vs 586 bytes", "remediation": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n."}
+        ],
+        "warnings": [],
+        "children": [
+          {
+            "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip",
+            "kind": "tar",
+            "status": "modified",
+            "left_digest": "99266d669f87368bddb42ed24444c909b32aaa77c5407ae3649960314c5e13ae",
+            "right_digest": "1a8e45dc0d693cf7a55fbddbc06801aa856e1044ea3300658ec8dbfc4c6368a8",
+            "metadata": [],
+            "findings": [],
+            "warnings": [],
+            "children": [
+              {
+                "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz",
+                "kind": "gzip",
+                "status": "modified",
+                "left_digest": null,
+                "right_digest": null,
+                "metadata": [
+                  {"key": "size", "left": "710", "right": "713"},
+                  {"key": "compressed-bytes", "left": "710 bytes", "right": "713 bytes"}
+                ],
+                "findings": [
+                  {"cause": "COMPRESSION_HEADER_DIFF", "detail": "other(\"compressed-bytes\") differs: 710 bytes vs 713 bytes", "remediation": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n."}
+                ],
+                "warnings": [],
+                "children": [
+                  {
+                    "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz!/gzip",
+                    "kind": "tar",
+                    "status": "modified",
+                    "left_digest": "2a1369058479c024e9b00908836fc5ce8e4bdb36280f4e33af798db48dcf8a78",
+                    "right_digest": "757ad6a10c5edc7a877e0da3f1e45e2c440e342fc0d31d9db87529717c38689b",
+                    "metadata": [],
+                    "findings": [],
+                    "warnings": [],
+                    "children": [
+                      {
+                        "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz!/gzip!/pkg/config.txt",
+                        "kind": "archive-entry",
+                        "status": "modified",
+                        "left_digest": null,
+                        "right_digest": null,
+                        "metadata": [
+                          {"key": "mtime", "left": "1700000000", "right": "1700000001"}
+                        ],
+                        "findings": [
+                          {"cause": "TIMESTAMP_DRIFT", "detail": "mtime differs: 1700000000 vs 1700000001", "remediation": "Normalize timestamps, for example with SOURCE_DATE_EPOCH or by clamping mtimes."}
+                        ],
+                        "warnings": [],
+                        "children": []
+                      },
+                      {
+                        "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz!/gzip!/pkg/data.bin",
+                        "kind": "archive-entry",
+                        "status": "identical",
+                        "left_digest": null,
+                        "right_digest": null,
+                        "metadata": [],
+                        "findings": [],
+                        "warnings": [],
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/README",
+                "kind": "archive-entry",
+                "status": "identical",
+                "left_digest": null,
+                "right_digest": null,
+                "metadata": [],
+                "findings": [],
+                "warnings": [],
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

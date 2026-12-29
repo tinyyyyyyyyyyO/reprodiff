@@ -1,15 +1,8 @@
 # CI draft for reprodiff.
-# Local host notes (2026-12-29): rustfmt 1.8.0 and clippy 0.1.85 are available
-# under /home/box/.local/rust-1.85.1/bin, but cargo-deny is not installed.
-# The license job therefore runs the in-tree license-check binary, which
-# applies the same ADR 0001 allow-list as deny.toml.
-#
-# Known pre-existing gate failures on this branch, in Phase 0 files owned by
-# Bot 1 and not changed here:
-# - cargo fmt --all -- --check reports diffs in crates/reprodiff-core/src/lib.rs
-#   and spikes/deps-bench/src/main.rs.
-# - cargo clippy --workspace --all-targets -- -D warnings fails on
-#   clippy::const_is_empty at crates/reprodiff-core/src/lib.rs:666.
+# Local host notes (2026-12-29): rustfmt and clippy are available under
+# /home/box/.local/rust-1.85.1/bin. cargo-deny is not installed; the license
+# job runs the in-tree license-check binary (same allow-list as deny.toml).
+# fmt/clippy -D warnings and cargo test --workspace pass on this Linux host.
 
 name: ci
 

@@ -1,0 +1,50 @@
+Root causes:
+  ORDERING_DRIFT (5)
+    - fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl: entryorder differs: pkg/__init__.py
+pkg/mod.py
+pkg-1.0.dist-info/METADATA
+pkg-1.0.dist-info/WHEEL
+pkg-1.0.dist-info/RECORD vs pkg-1.0.dist-info/RECORD
+pkg-1.0.dist-info/WHEEL
+pkg-1.0.dist-info/METADATA
+pkg/mod.py
+pkg/__init__.py
+    - fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg/__init__.py: entryorder differs: 0 vs 4
+    - fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg/mod.py: entryorder differs: 1 vs 3
+    - fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg-1.0.dist-info/WHEEL: entryorder differs: 3 vs 1
+    - fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg-1.0.dist-info/RECORD: entryorder differs: 4 vs 0
+    fix: Write archive members in a deterministic order, for example tar --sort=name.
+
+~ fixtures/pairs/ordering-drift-whl/left [directory] modified
+└── ~ fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl [zip] modified
+    ├── entry-order: pkg/__init__.py
+    │     pkg/mod.py
+    │     pkg-1.0.dist-info/METADATA
+    │     pkg-1.0.dist-info/WHEEL
+    │     pkg-1.0.dist-info/RECORD -> pkg-1.0.dist-info/RECORD
+    │     pkg-1.0.dist-info/WHEEL
+    │     pkg-1.0.dist-info/METADATA
+    │     pkg/mod.py
+    │     pkg/__init__.py
+    ├── finding ORDERING_DRIFT: entryorder differs: pkg/__init__.py
+    │     pkg/mod.py
+    │     pkg-1.0.dist-info/METADATA
+    │     pkg-1.0.dist-info/WHEEL
+    │     pkg-1.0.dist-info/RECORD vs pkg-1.0.dist-info/RECORD
+    │     pkg-1.0.dist-info/WHEEL
+    │     pkg-1.0.dist-info/METADATA
+    │     pkg/mod.py
+    │     pkg/__init__.py
+    ├── ~ fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg/__init__.py [archive-entry] modified
+    │   ├── entry-order: 0 -> 4
+    │   └── finding ORDERING_DRIFT: entryorder differs: 0 vs 4
+    ├── ~ fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg/mod.py [archive-entry] modified
+    │   ├── entry-order: 1 -> 3
+    │   └── finding ORDERING_DRIFT: entryorder differs: 1 vs 3
+    ├──   fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg-1.0.dist-info/METADATA [archive-entry] identical
+    ├── ~ fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg-1.0.dist-info/WHEEL [archive-entry] modified
+    │   ├── entry-order: 3 -> 1
+    │   └── finding ORDERING_DRIFT: entryorder differs: 3 vs 1
+    └── ~ fixtures/pairs/ordering-drift-whl/left/pkg-1.0-py3-none-any.whl!/pkg-1.0.dist-info/RECORD [archive-entry] modified
+        ├── entry-order: 4 -> 0
+        └── finding ORDERING_DRIFT: entryorder differs: 4 vs 0

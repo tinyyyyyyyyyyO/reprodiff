@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "reprodiff",
+          "version": "0.1.0",
+          "rules": [
+        {"id": "TIMESTAMP_DRIFT", "shortDescription": {"text": "timestamp"}, "help": {"text": "Normalize timestamps, for example with SOURCE_DATE_EPOCH or by clamping mtimes."}},
+        {"id": "ORDERING_DRIFT", "shortDescription": {"text": "ordering"}, "help": {"text": "Write archive members in a deterministic order, for example tar --sort=name."}},
+        {"id": "METADATA_DRIFT", "shortDescription": {"text": "metadata"}, "help": {"text": "Normalize ownership and permissions, for example tar --owner=0 --group=0 --numeric-owner and a fixed umask."}},
+        {"id": "COMPRESSION_HEADER_DIFF", "shortDescription": {"text": "compression"}, "help": {"text": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n."}},
+        {"id": "PATH_LEAK", "shortDescription": {"text": "path-leak"}, "help": {"text": "Remap build paths, for example with -ffile-prefix-map or --remap-path-prefix."}},
+        {"id": "BUILD_ID_OR_UUID_DIFF", "shortDescription": {"text": "build-id"}, "help": {"text": "Check whether the build id or UUID is derived from non-deterministic inputs."}},
+        {"id": "BINARY_STRUCTURE_DIFF", "shortDescription": {"text": "binary-structure"}, "help": {"text": "Inspect the changed sections, symbols, or imports; the compiled output differs structurally."}},
+        {"id": "CONTENT_DIFF", "shortDescription": {"text": "content"}, "help": {"text": "Inspect the payload difference; the content itself differs."}},
+        {"id": "TRUNCATED", "shortDescription": {"text": "comparison truncated by a resource limit"}}
+          ]
+        }
+      },
+      "properties": {"schema_version": 1},
+      "results": [
+      {
+        "ruleId": "COMPRESSION_HEADER_DIFF",
+        "level": "warning",
+        "message": {"text": "COMPRESSION_HEADER_DIFF: other(\"compressed-bytes\") differs: 582 bytes vs 586 bytes"},
+        "locations": [{"logicalLocations": [{"fullyQualifiedName": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz", "kind": "gzip"}], "physicalLocation": {"artifactLocation": {"uri": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz"}}}],
+        "properties": {"remediation": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n.", "status": "modified"}
+      },
+      {
+        "ruleId": "COMPRESSION_HEADER_DIFF",
+        "level": "warning",
+        "message": {"text": "COMPRESSION_HEADER_DIFF: other(\"compressed-bytes\") differs: 710 bytes vs 713 bytes"},
+        "locations": [{"logicalLocations": [{"fullyQualifiedName": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz", "kind": "gzip"}], "physicalLocation": {"artifactLocation": {"uri": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz"}}}],
+        "properties": {"remediation": "Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n.", "status": "modified"}
+      },
+      {
+        "ruleId": "TIMESTAMP_DRIFT",
+        "level": "warning",
+        "message": {"text": "TIMESTAMP_DRIFT: mtime differs: 1700000000 vs 1700000001"},
+        "locations": [{"logicalLocations": [{"fullyQualifiedName": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz!/gzip!/pkg/config.txt", "kind": "archive-entry"}], "physicalLocation": {"artifactLocation": {"uri": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz!/gzip!/pkg/config.txt"}}}],
+        "properties": {"remediation": "Normalize timestamps, for example with SOURCE_DATE_EPOCH or by clamping mtimes.", "status": "modified"}
+      }
+      ]
+    }
+  ]
+}

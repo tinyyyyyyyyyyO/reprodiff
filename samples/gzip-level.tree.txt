@@ -1,0 +1,10 @@
+Root causes:
+  COMPRESSION_HEADER_DIFF (1)
+    - fixtures/pairs/compression-header-diff-gzip-level/left/payload.gz: other("gzip-xfl") differs: 4 vs 2
+    fix: Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n.
+
+~ fixtures/pairs/compression-header-diff-gzip-level/left [directory] modified
+└── ~ fixtures/pairs/compression-header-diff-gzip-level/left/payload.gz [gzip] modified
+    ├── gzip-xfl: 4 -> 2
+    ├── finding COMPRESSION_HEADER_DIFF: other("gzip-xfl") differs: 4 vs 2
+    └──   fixtures/pairs/compression-header-diff-gzip-level/left/payload.gz!/gzip [binary] identical
