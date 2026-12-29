@@ -132,8 +132,16 @@ proptest! {
     }
 
     #[test]
-    fn or_with_allowed_license_is_allowed(other in "[A-Za-z0-9.-]{1,20}", allowed in 0usize..13) {
+    fn or_with_allowed_license_is_allowed(
+        other in "[A-Za-z0-9.-]{1,20}".prop_filter("not an SPDX operator token", |s| {
+            !matches!(s.as_str(), "OR" | "AND" | "WITH")
+        }),
+        allowed in 0usize..13,
+    ) {
         let a = license::ALLOWED[allowed];
+        // "other OR <allowed>" must be allowed whenever `other` is a normal
+        // license token. SPDX operator keywords are excluded: they make the
+        // expression unparsable rather than a dual-license choice.
         prop_assert!(license::expression_allowed(&[other.as_str(), " OR ", a].concat()));
         prop_assert!(license::expression_allowed(&["(", a, " OR ", other.as_str(), ")"].concat()));
     }
