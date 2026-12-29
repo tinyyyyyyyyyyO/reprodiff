@@ -1,6 +1,7 @@
 //! Integration tests for archive and compression handlers.
 
 use std::io::Write;
+use std::path::Path;
 
 use reprodiff_core::{
     Artifact, Budget, CompareContext, CompareError, DiffNode, DiffStatus, Dispatcher, MetadataKey,
@@ -245,19 +246,12 @@ fn xz(data: &[u8]) -> Vec<u8> {
     out
 }
 
-fn bz2_level(data: &[u8], level: u8) -> Vec<u8> {
-    let script =
-        "import bz2,sys; sys.stdout.buffer.write(bz2.compress(sys.stdin.buffer.read(), int(sys.argv[1])))";
-    let mut child = std::process::Command::new("python3")
-        .args(["-c", script, &level.to_string()])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("python3");
-    child.stdin.take().unwrap().write_all(data).unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(out.status.success());
-    out.stdout
+/// Checked-in bzip2 streams produced ahead of time. Tests do not spawn processes.
+fn bz2_fixture(name: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/bzip2")
+        .join(name);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
 fn build_zip(entries: &[(&str, &[u8], bool)], date: u16, time: u16) -> Vec<u8> {
@@ -547,8 +541,8 @@ fn zstd_and_xz_roundtrip() {
 #[test]
 fn bzip2_roundtrip_and_header() {
     let data = b"bzip2 payload bzip2 payload bzip2 payload".repeat(50);
-    let a = bz2_level(&data, 9);
-    let b = bz2_level(&data, 1);
+    let a = bz2_fixture("payload.l9.bz2");
+    let b = bz2_fixture("payload.l1.bz2");
     let mut out = Vec::new();
     reprodiff_formats::bzip2::decompress(&a, &mut out).unwrap();
     assert_eq!(out, data);
@@ -713,7 +707,7 @@ fn truncated_and_corrupt_do_not_panic() {
         build_zip(&[("one.txt", b"one", true)], 0x5a21, 0x6000),
         xz(&t),
         zstd(&t),
-        bz2_level(b"abcabcabc", 9),
+        bz2_fixture("abc.l9.bz2"),
         build_deb(&gz(&t, 0, 3, None), &gz(&t, 0, 3, None)),
     ];
     for input in inputs {
@@ -762,39 +756,48 @@ fn traversal_names_are_compared_as_names() {
 }
 
 #[test]
-fn bzip2_decoder_matches_python_fixtures() {
-    let cases: Vec<Vec<u8>> = vec![
-        Vec::new(),
-        b"a".to_vec(),
-        b"The quick brown fox jumps over the lazy dog. ".repeat(3000),
-        (0..=255u8).cycle().take(256 * 4000).collect(),
-        [
-            vec![b'a'; 100_000],
-            vec![b'b'; 50_000],
-            b"xyz".repeat(20_000),
-        ]
-        .concat(),
-        (0..300_000u32)
-            .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
-            .collect(),
+fn bzip2_decoder_matches_checked_in_fixtures() {
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("empty", Vec::new()),
+        ("a", b"a".to_vec()),
+        (
+            "fox",
+            b"The quick brown fox jumps over the lazy dog. ".repeat(3000),
+        ),
+        ("bytes", (0..=255u8).cycle().take(256 * 4000).collect()),
+        (
+            "runs",
+            [
+                vec![b'a'; 100_000],
+                vec![b'b'; 50_000],
+                b"xyz".repeat(20_000),
+            ]
+            .concat(),
+        ),
+        (
+            "rand",
+            (0..300_000u32)
+                .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+                .collect(),
+        ),
     ];
-    for data in &cases {
+    for (name, data) in &cases {
         for level in [1u8, 5, 9] {
-            let c = bz2_level(data, level);
+            let c = bz2_fixture(&format!("{name}.l{level}.bz2"));
             let mut out = Vec::new();
             reprodiff_formats::bzip2::decompress(&c, &mut out)
                 .unwrap_or_else(|e| panic!("level {level} len {}: {e}", data.len()));
             assert_eq!(&out, data, "level {level}");
         }
     }
-    let mut concat = bz2_level(b"first stream ", 9);
-    concat.extend(bz2_level(b"second stream", 1));
+    let mut concat = bz2_fixture("first.l9.bz2");
+    concat.extend(bz2_fixture("second.l1.bz2"));
     let mut out = Vec::new();
     reprodiff_formats::bzip2::decompress(&concat, &mut out).unwrap();
     assert_eq!(out, b"first stream second stream");
 
     // Corrupt CRC must be reported, not panic.
-    let mut bad = bz2_level(b"abcdefabcdef", 9);
+    let mut bad = bz2_fixture("crc.l9.bz2");
     let n = bad.len();
     bad[n - 1] ^= 0xff;
     let mut out = Vec::new();
