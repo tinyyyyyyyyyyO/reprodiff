@@ -1,0 +1,16 @@
+[package]
+name = "reprodiff-formats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Archive and compression format handlers for reprodiff"
+publish = false
+
+[dependencies]
+reprodiff-core = { path = "../reprodiff-core" }
+zip = { version = "2.6.1", default-features = false, features = ["deflate"] }
+flate2 = { version = "1.2.0", default-features = false, features = ["rust_backend"] }
+lzma-rs = "0.3.0"
+ruzstd = "0.8.1"
+crc32fast = "1.5.6"
