@@ -4,8 +4,8 @@
 use std::io::{self, Write};
 
 use reprodiff_core::{
-    Artifact, Budget, CompareContext, CompareError, DiffNode, DiffStatus, LimitExceeded, LimitKind,
-    MetadataDiff, MetadataKey, NodeKind, TruncationWarning,
+    Artifact, Budget, CompareContext, CompareError, DiffNode, DiffStatus, Digest, LimitExceeded,
+    LimitKind, MetadataDiff, MetadataKey, NodeKind, TruncationWarning,
 };
 
 /// Ordered list of metadata fields rendered for display.
@@ -476,5 +476,370 @@ pub fn raw_status(left: &[u8], right: &[u8]) -> DiffStatus {
         DiffStatus::Identical
     } else {
         DiffStatus::Modified
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers shared with executable / text / structured handlers (from Bot 3).
+// ---------------------------------------------------------------------------
+
+/// BLAKE3 digest of a byte slice, in the core [`Digest`] type.
+pub fn digest(bytes: &[u8]) -> Digest {
+    reprodiff_core::digest_bytes(bytes)
+}
+
+/// Nested-member path alias used by executable handlers.
+pub fn child_path(parent: &str, member: &str) -> String {
+    nested_path(parent, member)
+}
+
+/// Fills in both payload digests on a node.
+pub fn set_digests(node: &mut DiffNode, left: &[u8], right: &[u8]) {
+    node.left_digest = Some(digest(left));
+    node.right_digest = Some(digest(right));
+}
+
+/// Tracks whether a budget limit stopped a comparator from adding detail.
+#[derive(Default, Debug)]
+pub struct Truncation {
+    hit: Option<LimitExceeded>,
+}
+
+impl Truncation {
+    /// Records a limit hit.
+    pub fn record(&mut self, e: LimitExceeded) {
+        if self.hit.is_none() {
+            self.hit = Some(e);
+        }
+    }
+
+    /// True once a limit has been hit.
+    pub fn is_hit(&self) -> bool {
+        self.hit.is_some()
+    }
+
+    /// Charges one child entry against the budget. Returns false once a limit
+    /// has been hit.
+    pub fn charge(&mut self, budget: &mut Budget) -> bool {
+        if self.is_hit() {
+            return false;
+        }
+        match budget.charge_entry() {
+            Ok(()) => true,
+            Err(e) => {
+                self.record(e);
+                false
+            }
+        }
+    }
+
+    /// Attaches a warning to `node` if a limit was hit.
+    pub fn apply(&self, node: &mut DiffNode) {
+        if let Some(e) = &self.hit {
+            node.warnings.push(TruncationWarning {
+                limit: e.limit,
+                path: node.path.clone(),
+                message: format!(
+                    "comparison detail truncated: resource limit {:?} exceeded",
+                    e.limit
+                ),
+            });
+        }
+    }
+}
+
+/// Checks the depth limit for the current node. Returns false and records the
+/// limit when it is exceeded.
+pub fn check_depth(ctx: &CompareContext<'_>, trunc: &mut Truncation) -> bool {
+    match ctx.budget.check_depth(ctx.depth) {
+        Ok(()) => true,
+        Err(e) => {
+            trunc.record(e);
+            false
+        }
+    }
+}
+
+/// Adds a child if the budget allows.
+pub fn push_child(
+    parent: &mut DiffNode,
+    child: DiffNode,
+    ctx: &mut CompareContext<'_>,
+    trunc: &mut Truncation,
+) {
+    if trunc.charge(ctx.budget) {
+        parent.children.push(child);
+    }
+}
+
+/// Builds a leaf node for a named item with one left/right metadata detail.
+pub fn detail_node(
+    path: String,
+    kind: reprodiff_core::NodeKind,
+    status: DiffStatus,
+    key: &str,
+    left: Option<String>,
+    right: Option<String>,
+) -> DiffNode {
+    let mut n = DiffNode::leaf(path, kind, status);
+    n.metadata.push(reprodiff_core::MetadataDiff {
+        key: reprodiff_core::MetadataKey::Other(key.to_string()),
+        left,
+        right,
+    });
+    n
+}
+
+/// Lossy UTF-8 rendering of bytes, bounded to `max` characters.
+pub fn lossy_bounded(bytes: &[u8], max: usize) -> String {
+    let s = String::from_utf8_lossy(bytes);
+    if s.chars().count() > max {
+        let mut t: String = s.chars().take(max).collect();
+        t.push_str("...");
+        t
+    } else {
+        s.into_owned()
+    }
+}
+
+/// Makes a string safe for use as a path member (no control characters).
+pub fn sanitize_member(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars().take(200) {
+        if c.is_control() {
+            out.push('?');
+        } else {
+            out.push(c);
+        }
+    }
+    if s.chars().count() > 200 {
+        out.push_str("...");
+    }
+    out
+}
+
+/// Maximum number of printable strings extracted from one artifact.
+pub const MAX_STRINGS: usize = 20_000;
+/// Minimum length of a printable run to count as a string.
+pub const MIN_STRING_LEN: usize = 4;
+/// Maximum bytes scanned for printable strings in one artifact.
+pub const MAX_STRING_SCAN: usize = 64 * 1024 * 1024;
+
+/// Extracts printable ASCII runs (like `strings`), bounded.
+pub fn printable_strings(bytes: &[u8]) -> Vec<String> {
+    let scan = &bytes[..bytes.len().min(MAX_STRING_SCAN)];
+    let mut out = Vec::new();
+    let mut start: Option<usize> = None;
+    for i in 0..=scan.len() {
+        let printable = i < scan.len() && {
+            let b = scan[i];
+            (0x20..0x7f).contains(&b) || b == b'\t'
+        };
+        if printable {
+            if start.is_none() {
+                start = Some(i);
+            }
+        } else if let Some(s) = start.take() {
+            if i - s >= MIN_STRING_LEN {
+                out.push(String::from_utf8_lossy(&scan[s..i]).into_owned());
+                if out.len() >= MAX_STRINGS {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Prefixes that mark an absolute build path.
+pub const PATH_PREFIXES: [&str; 6] = [
+    "/home/",
+    "/Users/",
+    "/tmp/",
+    "/workspace/",
+    "/root/",
+    "/build/",
+];
+
+fn is_path_char(c: char) -> bool {
+    !(c.is_whitespace()
+        || matches!(
+            c,
+            '"' | '\'' | '`' | '<' | '>' | '|' | '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';'
+        )
+        || c.is_control())
+}
+
+/// True if the byte before a candidate path does not make it part of a URL
+/// or a longer path. Letters may precede a path when a section name or other
+/// bytes are packed directly before it, but `example.com/home/x` is rejected.
+fn path_boundary_ok(bytes: &[u8], start: usize) -> bool {
+    let prev = bytes[start - 1];
+    if prev == b'/' {
+        return false;
+    }
+    if prev.is_ascii_alphanumeric() || matches!(prev, b'_' | b'-' | b'.') {
+        let mut i = start - 1;
+        while i > 0
+            && (bytes[i - 1].is_ascii_alphanumeric() || matches!(bytes[i - 1], b'_' | b'-' | b'.'))
+        {
+            i -= 1;
+        }
+        // A dotted token before the slash looks like a host name.
+        if bytes[i..start].contains(&b'.') {
+            return false;
+        }
+        // A scheme separator before the token also marks a URL.
+        if i >= 3 && &bytes[i - 3..i] == b"://" {
+            return false;
+        }
+    }
+    if prev == b':' {
+        return false;
+    }
+    true
+}
+
+fn path_end(rest: &str) -> usize {
+    rest.char_indices()
+        .find(|(_, c)| !is_path_char(*c))
+        .map(|(i, _)| i)
+        .unwrap_or(rest.len())
+}
+
+/// Finds absolute build paths embedded in `text`.
+///
+/// Returns the paths in order of appearance, deduplicated.
+pub fn find_build_paths(text: &str) -> Vec<String> {
+    let mut hits: Vec<(usize, String)> = Vec::new();
+    let bytes = text.as_bytes();
+    for prefix in PATH_PREFIXES {
+        let mut from = 0;
+        while let Some(pos) = text[from..].find(prefix) {
+            let start = from + pos;
+            from = start + prefix.len();
+            // The prefix must start a path, not continue a word or URL path.
+            if start > 0 && !path_boundary_ok(bytes, start) {
+                continue;
+            }
+            let rest = &text[start..];
+            let mut end = path_end(rest);
+            if let Some(c) = rest[..end].find(':') {
+                end = c;
+            }
+            let mut p = rest[..end].trim_end_matches(['.', ':']).to_string();
+            if p.len() > 300 {
+                let mut cut = 300;
+                while !p.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                p.truncate(cut);
+            }
+            if p.len() > prefix.len() {
+                hits.push((start, p));
+            }
+            if hits.len() >= 5000 {
+                break;
+            }
+        }
+    }
+    // Windows user paths such as C:\Users\name or C:/Users/name.
+    for pat in ["\\Users\\", ":/Users/"] {
+        let mut from = 0;
+        while let Some(pos) = text[from..].find(pat) {
+            let hit = from + pos;
+            from = hit + pat.len();
+            let mut start = hit;
+            if pat.starts_with('\\') {
+                if let Some(i) = hit.checked_sub(2) {
+                    if bytes[i].is_ascii_alphabetic() && bytes[i + 1] == b':' {
+                        start = i;
+                    }
+                }
+            } else if hit > 0 && bytes[hit - 1].is_ascii_alphabetic() {
+                start = hit - 1;
+            }
+            let rest = &text[start..];
+            let end = path_end(rest);
+            let p = rest[..end].to_string();
+            if p.len() > pat.len() + 2 {
+                hits.push((start, p));
+            }
+        }
+    }
+    hits.sort_by_key(|(i, _)| *i);
+    let mut found: Vec<String> = Vec::new();
+    for (_, p) in hits {
+        if !found.contains(&p) {
+            found.push(p);
+        }
+    }
+    found
+}
+
+/// True if the bytes are valid UTF-8 text without NUL or excessive control bytes.
+pub fn is_text(bytes: &[u8]) -> bool {
+    let Ok(s) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let mut ctrl = 0usize;
+    let mut total = 0usize;
+    for c in s.chars() {
+        total += 1;
+        if c == '\0' {
+            return false;
+        }
+        if c.is_control() && !matches!(c, '\n' | '\r' | '\t' | '\u{c}') {
+            ctrl += 1;
+        }
+    }
+    ctrl * 100 <= total.max(1)
+}
+
+/// Offset of the first differing byte, or the length of the shorter slice if
+/// one is a prefix of the other. `None` if equal.
+pub fn first_diff_offset(a: &[u8], b: &[u8]) -> Option<usize> {
+    let n = a.len().min(b.len());
+    for i in 0..n {
+        if a[i] != b[i] {
+            return Some(i);
+        }
+    }
+    if a.len() != b.len() {
+        Some(n)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod exec_helper_tests {
+    use super::*;
+
+    #[test]
+    fn finds_paths() {
+        let p = find_build_paths("x /home/alice/src/main.rs:12 and /Users/bob/p /tmp/build-1/a");
+        assert_eq!(
+            p,
+            vec!["/home/alice/src/main.rs", "/Users/bob/p", "/tmp/build-1/a"]
+        );
+        assert!(find_build_paths("https://example.com/home/x").is_empty());
+        assert_eq!(
+            find_build_paths("at C:\\Users\\dev\\proj\\a.c ok"),
+            vec!["C:\\Users\\dev\\proj\\a.c"]
+        );
+    }
+
+    #[test]
+    fn strings_extraction() {
+        let s = printable_strings(b"\0abc\0hello world\x01ab\0");
+        assert_eq!(s, vec!["hello world"]);
+    }
+
+    #[test]
+    fn text_detection() {
+        assert!(is_text(b"hello\nworld\n"));
+        assert!(!is_text(b"he\0llo"));
+        assert!(!is_text(&[0xff, 0xfe, 0x41]));
     }
 }

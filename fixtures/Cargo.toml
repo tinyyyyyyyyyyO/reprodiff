@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 reprodiff-core = { path = "../crates/reprodiff-core" }
+reprodiff-classify = { path = "../crates/reprodiff-classify" }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]

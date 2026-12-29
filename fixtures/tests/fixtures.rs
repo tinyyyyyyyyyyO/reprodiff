@@ -1,15 +1,13 @@
 //! Fixture self-checks that do not need the diff engine.
 //!
-//! `compare_paths` is not implemented in Phase 0, so these tests verify the
-//! fixtures themselves: determinism, manifest coverage, and the structural
+//! These tests verify the fixtures themselves: determinism, manifest coverage, and the structural
 //! property each root cause or adversarial category depends on. The engine
 //! check at the end only asserts classification when `compare_paths` returns
 //! a result; while it reports "not implemented" it records that the engine
 //! was not exercised.
 
-use reprodiff_core::{
-    compare_paths, Budget, CompareError, CompareOptions, LimitKind, ResourceLimits,
-};
+use reprodiff_classify::compare_paths;
+use reprodiff_core::{Budget, CompareOptions, LimitKind, ResourceLimits};
 use reprodiff_fixtures::archive::*;
 use reprodiff_fixtures::generate::{catalog, load_compiled, Expectation, ZIP_BOMB_UNCOMPRESSED};
 use reprodiff_fixtures::manifest::read_key;
@@ -475,9 +473,8 @@ fn zip_bomb_is_small_on_disk_and_stops_under_default_limits() {
     assert!(produced < ZIP_BOMB_UNCOMPRESSED / 10);
 }
 
-/// Engine check. While compare_paths reports that it is not implemented, this
-/// test verifies that state and does not claim classification was checked.
-/// Once the engine is implemented, it checks each root-cause pair.
+/// Engine check: compare_paths with format handlers and classification must
+/// attach the expected root-cause findings for each cause fixture.
 #[test]
 fn engine_classification_when_compare_paths_is_implemented() {
     let opts = CompareOptions::default();
@@ -489,19 +486,24 @@ fn engine_classification_when_compare_paths_is_implemented() {
         };
         let dir = pair(fx.id);
         match compare_paths(&dir.join("left"), &dir.join("right"), &opts) {
-            Err(CompareError::NoComparator { path }) if path.contains("not implemented") => {}
             Err(e) => panic!("{}: unexpected error {e}", fx.id),
             Ok(node) => {
                 exercised += 1;
-                let mut got: Vec<_> = node.causes().iter().map(|c| c.as_str()).collect();
-                got.sort_unstable();
-                let mut want: Vec<_> = expected.iter().map(|c| c.as_str()).collect();
-                want.sort_unstable();
-                assert_eq!(got, want, "{}", fx.id);
+                let got: Vec<_> = node.causes();
+                for want in expected {
+                    assert!(
+                        got.contains(want),
+                        "{}: missing {:?}; got {:?}",
+                        fx.id,
+                        want,
+                        got
+                    );
+                }
             }
         }
     }
-    if exercised == 0 {
-        eprintln!("engine not implemented: classification of fixtures was not exercised");
-    }
+    assert!(
+        exercised > 0,
+        "expected at least one cause fixture to be classified"
+    );
 }

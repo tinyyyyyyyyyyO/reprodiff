@@ -828,3 +828,54 @@ fn entry_limit_stops_expansion() {
     let n = compare_with(&t, &t, limits);
     assert!(!n.warnings.is_empty(), "{n:#?}");
 }
+
+#[test]
+fn zip_bomb_does_not_buffer_declared_expansion() {
+    use reprodiff_core::{Artifact, CompareOptions, LimitKind, ResourceLimits};
+    use reprodiff_formats::default_engine;
+
+    let pair =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pairs/zip-bomb");
+    let left = std::fs::read(pair.join("left/bomb.zip")).expect("left");
+    let right = std::fs::read(pair.join("right/bomb.zip")).expect("right bomb");
+    assert!(
+        right.len() < 2 * 1024 * 1024,
+        "bomb on disk should stay small"
+    );
+
+    let options = CompareOptions {
+        limits: ResourceLimits::default(),
+    };
+    let engine = default_engine();
+    let node = engine
+        .compare_bytes(
+            Artifact {
+                path: "bomb.zip",
+                bytes: &left,
+                mode: None,
+            },
+            Artifact {
+                path: "bomb.zip",
+                bytes: &right,
+                mode: None,
+            },
+            &options,
+        )
+        .expect("compare");
+
+    let mut saw_limit = false;
+    node.walk(&mut |n| {
+        for w in &n.warnings {
+            if matches!(
+                w.limit,
+                LimitKind::CompressionRatio | LimitKind::UncompressedBytes
+            ) {
+                saw_limit = true;
+            }
+        }
+    });
+    assert!(
+        saw_limit,
+        "expected compression-ratio or uncompressed-bytes warning before expanding a zip bomb: {node:?}"
+    );
+}

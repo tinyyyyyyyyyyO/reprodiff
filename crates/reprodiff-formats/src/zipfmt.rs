@@ -213,7 +213,10 @@ fn finish_decode(
         Ok(()) => (w.into_inner(), std::mem::take(warnings), false, None),
         Err(DecodeError::Limit(l)) => {
             warnings.push(warning(l.limit, "", "zip member decompression stopped"));
-            (w.into_inner(), std::mem::take(warnings), true, None)
+            // Drop expanded bytes on limit: keeping them would retain a zip-bomb
+            // sized buffer even after truncation.
+            drop(w);
+            (Vec::new(), std::mem::take(warnings), true, None)
         }
         Err(DecodeError::Corrupt(m)) => {
             let limit = crate::common::writer_limit(&w);
@@ -326,26 +329,57 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
         if encrypted {
             payload = compressed;
         } else if has_payload {
-            let (bytes, w, trunc, err) = decode_member(method, &compressed, budget);
-            payload = bytes;
-            warnings = w;
-            for w in &mut warnings {
-                w.path = crate::common::nested_path(path, &name);
-            }
-            truncated = trunc;
-            if let Some(e) = err {
-                meta.set(MetadataKey::Other("zip-decode-error".into()), e);
-            } else if !trunc && (method == 0 || matches!(method, 8 | 12 | 93 | 14)) {
-                let actual = crc32fast::hash(&payload);
-                if actual != crc && !payload.is_empty()
-                    || (crc != 0 && actual != crc && payload.is_empty())
-                {
-                    meta.set(
-                        MetadataKey::Other("zip-crc-mismatch".into()),
-                        format!("{actual:08x}"),
-                    );
+            // Refuse to expand members whose declared size already exceeds the
+            // compression-ratio or remaining uncompressed budget. Without this
+            // check, a zip bomb can still allocate ~ratio * compressed_len
+            // (hundreds of MiB under the ADR defaults) before BoundedWriter stops.
+            let ratio_limit = u64::from(budget.limits().max_compression_ratio);
+            let remaining = budget
+                .limits()
+                .max_uncompressed_bytes
+                .saturating_sub(budget.uncompressed_bytes());
+            let declared = usize_;
+            let csz = csize.max(1);
+            let declared_over_ratio = declared > 0 && declared / csz > ratio_limit;
+            let declared_over_budget = declared > remaining;
+            if !encrypted && method != 0 && (declared_over_ratio || declared_over_budget) {
+                let limit = if declared_over_ratio {
+                    reprodiff_core::LimitKind::CompressionRatio
+                } else {
+                    reprodiff_core::LimitKind::UncompressedBytes
+                };
+                warnings.push(warning(
+                    limit,
+                    &crate::common::nested_path(path, &name),
+                    format!(
+                        "zip member declared uncompressed size {declared} exceeds limits before decompression (compressed {csize})"
+                    ),
+                ));
+                truncated = true;
+                payload = Vec::new();
+                // Charge nothing: we did not expand.
+            } else {
+                let (bytes, w, trunc, err) = decode_member(method, &compressed, budget);
+                payload = bytes;
+                warnings = w;
+                for w in &mut warnings {
+                    w.path = crate::common::nested_path(path, &name);
                 }
-            }
+                truncated = trunc;
+                if let Some(e) = err {
+                    meta.set(MetadataKey::Other("zip-decode-error".into()), e);
+                } else if !trunc && (method == 0 || matches!(method, 8 | 12 | 93 | 14)) {
+                    let actual = crc32fast::hash(&payload);
+                    if actual != crc && !payload.is_empty()
+                        || (crc != 0 && actual != crc && payload.is_empty())
+                    {
+                        meta.set(
+                            MetadataKey::Other("zip-crc-mismatch".into()),
+                            format!("{actual:08x}"),
+                        );
+                    }
+                }
+            } // end else (declared size ok)
         }
         if is_symlink {
             meta.set(MetadataKey::SymlinkTarget, display_bytes(&payload));

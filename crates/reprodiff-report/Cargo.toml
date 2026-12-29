@@ -1,0 +1,11 @@
+[package]
+name = "reprodiff-report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Tree, JSON, Markdown, and SARIF reporters for reprodiff diff trees"
+publish = false
+
+[dependencies]
+reprodiff-core = { path = "../reprodiff-core" }

@@ -1,0 +1,17 @@
+[package]
+name = "reprodiff-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Command-line interface for reprodiff"
+publish = false
+
+[[bin]]
+name = "reprodiff"
+path = "src/main.rs"
+
+[dependencies]
+reprodiff-core = { path = "../reprodiff-core" }
+reprodiff-classify = { path = "../reprodiff-classify" }
+reprodiff-report = { path = "../reprodiff-report" }

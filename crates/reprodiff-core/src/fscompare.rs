@@ -518,3 +518,40 @@ fn attach_children_one_sided(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{CompareOptions, DiffStatus, Engine};
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn real_filesystem_symlink_loops_do_not_recurse() {
+        let root = std::env::temp_dir().join(format!(
+            "reprodiff-symlink-loop-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let left = root.join("left");
+        let right = root.join("right");
+        fs::create_dir_all(left.join("dir")).unwrap();
+        fs::create_dir_all(right.join("dir")).unwrap();
+        fs::write(left.join("dir/real.txt"), b"ok").unwrap();
+        fs::write(right.join("dir/real.txt"), b"ok").unwrap();
+        symlink("loop_b", left.join("dir/loop_a")).unwrap();
+        symlink("loop_a", left.join("dir/loop_b")).unwrap();
+        symlink("loop_b", right.join("dir/loop_a")).unwrap();
+        symlink("loop_a", right.join("dir/loop_b")).unwrap();
+        symlink(".", left.join("dir/self_loop")).unwrap();
+        symlink(".", right.join("dir/self_loop")).unwrap();
+
+        let engine = Engine::new();
+        let node = engine
+            .compare_paths(&left, &right, &CompareOptions::default())
+            .expect("compare");
+        assert_eq!(node.status, DiffStatus::Identical);
+        // Targets differ only if we followed; we compare link text, so loops are fine.
+        let _ = fs::remove_dir_all(&root);
+    }
+}

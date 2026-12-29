@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Archive and compression format handlers for reprodiff"
+description = "Format handlers for reprodiff: archives, compression, ELF/Mach-O/PE/Wasm, JSON/TOML/text"
 publish = false
 
 [dependencies]
@@ -14,3 +14,7 @@ flate2 = { version = "1.2.0", default-features = false, features = ["rust_backen
 lzma-rs = "0.3.0"
 ruzstd = "0.8.1"
 crc32fast = "1.5.6"
+object = { version = "0.37.3", default-features = false, features = ["read_core", "elf", "macho", "pe", "std", "unaligned"] }
+wasmparser = "0.227.1"
+similar = "2.7.0"
+toml = { version = "0.8.23", default-features = false, features = ["parse", "preserve_order"] }

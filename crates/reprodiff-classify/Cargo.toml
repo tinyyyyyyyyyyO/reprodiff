@@ -1,0 +1,13 @@
+[package]
+name = "reprodiff-classify"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Reproducibility root-cause classification and single-artifact inspect for reprodiff"
+publish = false
+
+[dependencies]
+reprodiff-core = { path = "../reprodiff-core" }
+reprodiff-formats = { path = "../reprodiff-formats" }
+blake3 = "1.8.9"
