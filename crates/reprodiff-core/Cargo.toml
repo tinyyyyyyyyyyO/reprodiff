@@ -1,0 +1,10 @@
+[package]
+name = "reprodiff-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Core diff IR, comparator contract, and resource limits for reprodiff"
+publish = false
+
+[dependencies]

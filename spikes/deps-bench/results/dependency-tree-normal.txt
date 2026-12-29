@@ -1,0 +1,94 @@
+adler2 v2.0.1
+aes v0.8.4
+ar v0.9.0
+arrayvec v0.7.9
+bitflags v2.13.3
+blake3 v1.8.9
+block-buffer v0.10.4
+bumpalo v3.20.4
+byteorder v1.5.1
+bzip2 v0.5.2
+bzip2-sys v0.1.13+1.0.8
+cfg-if v1.0.5
+cipher v0.4.4
+constant_time_eq v0.3.1
+constant_time_eq v0.6.2
+cpufeatures v0.2.17
+cpufeatures v0.3.2
+crc v3.4.0
+crc-catalog v2.5.0
+crc32fast v1.5.6
+crc32fast v1.5.6 (*)
+crossbeam-deque v0.8.8
+crossbeam-epoch v0.9.21
+crossbeam-utils v0.8.23
+crypto-common v0.1.7
+crypto-common v0.1.7 (*)
+deflate64 v0.1.10
+deps-bench v0.0.0 (/workspace/reprodiff/spikes/deps-bench)
+deranged v0.4.0
+digest v0.10.7
+digest v0.10.7 (*)
+either v1.19.0
+equivalent v1.0.3
+filetime v0.2.30
+flate2 v1.2.0
+flate2 v1.2.0 (*)
+foldhash v0.1.5
+generic-array v0.14.7
+generic-array v0.14.7 (*)
+getrandom v0.3.4
+hashbrown v0.15.5
+hashbrown v0.17.2
+hmac v0.12.1
+hmac v0.12.1 (*)
+indexmap v2.15.0
+indexmap v2.15.0 (*)
+inout v0.1.4
+libc v0.2.192
+linux-raw-sys v0.12.1
+log v0.4.35
+lzma-rs v0.3.0
+lzma-rs v0.3.0 (*)
+lzma-sys v0.1.20
+memchr v2.8.4
+miniz_oxide v0.9.1
+num-conv v0.1.0
+object v0.37.3
+pbkdf2 v0.12.2
+powerfmt v0.2.1
+proc-macro2 v1.0.113
+proc-macro2 v1.0.113 (*)
+quote v1.0.47
+quote v1.0.47 (*)
+rayon v1.12.0
+rayon-core v1.13.0
+rustix v1.1.7
+ruzstd v0.8.1
+semver v1.0.28
+serde v1.0.230
+serde v1.0.230 (*)
+serde_core v1.0.230
+sha1 v0.10.7
+simd-adler32 v0.3.10
+similar v2.7.0
+subtle v2.6.1
+syn v2.0.119
+tar v0.4.47
+time v0.3.41
+time-core v0.1.4
+twox-hash v2.1.5
+typenum v1.20.1
+unicode-ident v1.0.27
+wasmparser v0.227.1
+xattr v1.7.0
+xz2 v0.1.7
+xz2 v0.1.7 (*)
+zeroize v1.9.2
+zeroize_derive v1.5.0 (proc-macro)
+zip v2.6.1
+zopfli v0.8.2
+zstd v0.13.6
+zstd v0.13.6 (*)
+zstd-safe v7.4.2
+zstd-sys v2.2.1+zstd.1.6.0

@@ -1,0 +1,38 @@
+reprodiff Phase 0 dependency spike
+reps = 5 (median reported)
+blake3 hash 64 MiB (single thread)                64.00 MiB      11.119 ms      5755.8 MiB/s  (median of 5)
+  digest[..8] = 973e136c0baf03ab
+blake3 4096 x 16 KiB sequential                   64.00 MiB      13.669 ms      4682.2 MiB/s  (median of 5)
+blake3 4096 x 16 KiB rayon (8 threads)            64.00 MiB       1.574 ms     40650.3 MiB/s  (median of 5)
+flate2 gzip compress 32 MiB (level default)       32.00 MiB     602.279 ms        53.1 MiB/s  (median of 5)
+  compressed size = 5694620 bytes
+flate2 gzip decompress -> 32 MiB                  32.00 MiB      29.736 ms      1076.1 MiB/s  (median of 5)
+  gzip header readable: mtime=1700000000 filename=Some("artifact.bin")
+zstd compress 32 MiB (level 3)                    32.00 MiB      72.487 ms       441.5 MiB/s  (median of 5)
+  compressed size = 5846862 bytes
+zstd decompress -> 32 MiB                         32.00 MiB      26.003 ms      1230.6 MiB/s  (median of 5)
+xz2 (liblzma) compress 8 MiB (preset 6)            8.00 MiB     937.621 ms         8.5 MiB/s  (median of 3)
+  compressed size = 1447896 bytes
+xz2 (liblzma) decompress -> 8 MiB                  8.00 MiB     109.197 ms        73.3 MiB/s  (median of 3)
+lzma-rs (pure Rust) decompress same xz -> 8 MiB       8.00 MiB     144.996 ms        55.2 MiB/s  (median of 3)
+tar read 1000 entries x 32 KiB                    31.25 MiB       3.839 ms      8139.7 MiB/s  (median of 5)
+  entries=1000 first mtime=1700000000 archive bytes=33281024
+tar.gz gunzip + tar read (1000 entries)           31.25 MiB      45.337 ms       689.3 MiB/s  (median of 5)
+zip read+inflate 1000 entries x 32 KiB            31.25 MiB      30.435 ms      1026.8 MiB/s  (median of 5)
+  entries=1000 archive bytes=5751294
+ar read 1000 entries x 32 KiB                     31.25 MiB       3.223 ms      9696.7 MiB/s  (median of 5)
+  entries=1000 payload checksum=164478040
+baseline: byte sum over the same ar bytes         31.33 MiB       5.166 ms      6065.1 MiB/s  (median of 5)
+  raw_sum=4187961051
+object parse own ELF                               2.93 MiB       0.011 ms  (median of 100) sections=33 symbols=5089 format=Elf
+wasmparser parse minimal module                      45 bytes     0.0005 ms  (median of 1000) payloads=8
+  payloads: Discriminant(0), type, function, export, code, Discriminant(14), custom:producer, Discriminant(28)
+similar line diff 50k vs 50k lines                50000 lines    14.009 ms  (median of 5) changed lines=1000
+peak RSS (VmHWM): 362096 KiB
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+binary: rustc
+commit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181
+commit-date: 2025-03-15
+host: x86_64-unknown-linux-gnu
+release: 1.85.1
+LLVM version: 19.1.7
