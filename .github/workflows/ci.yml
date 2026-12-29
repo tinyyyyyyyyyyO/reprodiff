@@ -1,0 +1,64 @@
+# CI draft for reprodiff.
+# Local host notes (2026-12-29): rustfmt 1.8.0 and clippy 0.1.85 are available
+# under /home/box/.local/rust-1.85.1/bin, but cargo-deny is not installed.
+# The license job therefore runs the in-tree license-check binary, which
+# applies the same ADR 0001 allow-list as deny.toml.
+#
+# Known pre-existing gate failures on this branch, in Phase 0 files owned by
+# Bot 1 and not changed here:
+# - cargo fmt --all -- --check reports diffs in crates/reprodiff-core/src/lib.rs
+#   and spikes/deps-bench/src/main.rs.
+# - cargo clippy --workspace --all-targets -- -D warnings fails on
+#   clippy::const_is_empty at crates/reprodiff-core/src/lib.rs:666.
+
+name: ci
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85.1
+      - run: cargo test --workspace --locked
+
+  fmt:
+    name: fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85.1
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85.1
+        with:
+          components: clippy
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  license:
+    name: license
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85.1
+      - run: cargo run --locked -p reprodiff-fixtures --bin license-check
+      # Optional, when cargo-deny is installed:
+      # - run: cargo deny check licenses
