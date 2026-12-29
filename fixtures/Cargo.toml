@@ -1,0 +1,27 @@
+[package]
+name = "reprodiff-fixtures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Deterministic mutation fixture generator and QA harness for reprodiff"
+publish = false
+
+[dependencies]
+reprodiff-core = { path = "../crates/reprodiff-core" }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
+
+[[bin]]
+name = "generate-fixtures"
+path = "src/bin/generate-fixtures.rs"
+
+[[bin]]
+name = "license-check"
+path = "src/bin/license-check.rs"
+
+[[bench]]
+name = "harness"
+harness = false
