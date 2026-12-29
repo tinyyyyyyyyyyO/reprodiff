@@ -445,7 +445,8 @@ impl Budget {
                 limit: LimitKind::UncompressedBytes,
             });
         }
-        if compressed_len > 0 && bytes / compressed_len > u64::from(self.limits.max_compression_ratio)
+        if compressed_len > 0
+            && bytes / compressed_len > u64::from(self.limits.max_compression_ratio)
         {
             return Err(LimitExceeded {
                 limit: LimitKind::CompressionRatio,
@@ -653,7 +654,10 @@ pub fn compare_bytes(
     _options: &CompareOptions,
 ) -> Result<DiffNode, CompareError> {
     Err(CompareError::NoComparator {
-        path: format!("compare_bytes is not implemented in Phase 0 ({})", left.path),
+        path: format!(
+            "compare_bytes is not implemented in Phase 0 ({})",
+            left.path
+        ),
     })
 }
 
@@ -663,7 +667,7 @@ mod tests {
 
     #[test]
     fn product_name_is_parameterized() {
-        assert!(!PRODUCT_NAME.is_empty());
+        assert_ne!(PRODUCT_NAME, "");
         assert!(PRODUCT_NAME
             .chars()
             .all(|c| c.is_ascii_lowercase() || c == '-'));

@@ -122,7 +122,10 @@ fn main() {
         let _: Vec<_> = blobs.par_iter().map(|b| blake3::hash(b)).collect();
     });
     row(
-        &format!("blake3 4096 x 16 KiB rayon ({} threads)", rayon::current_num_threads()),
+        &format!(
+            "blake3 4096 x 16 KiB rayon ({} threads)",
+            rayon::current_num_threads()
+        ),
         total,
         t,
         reps,
@@ -137,22 +140,37 @@ fn main() {
         e.write_all(&data).unwrap();
         e.finish().unwrap();
     });
-    row("flate2 gzip compress 32 MiB (level default)", data.len(), t, reps);
+    row(
+        "flate2 gzip compress 32 MiB (level default)",
+        data.len(),
+        t,
+        reps,
+    );
     println!("  compressed size = {} bytes", gz.len());
     let mut out = Vec::new();
     let t = time_median(reps, || {
         out.clear();
-        flate2::read::GzDecoder::new(gz.as_slice()).read_to_end(&mut out).unwrap();
+        flate2::read::GzDecoder::new(gz.as_slice())
+            .read_to_end(&mut out)
+            .unwrap();
     });
     row("flate2 gzip decompress -> 32 MiB", data.len(), t, reps);
     assert_eq!(out, data);
-    let hdr = flate2::GzBuilder::new().mtime(1_700_000_000).filename("artifact.bin").write(Vec::new(), flate2::Compression::fast());
+    let hdr = flate2::GzBuilder::new()
+        .mtime(1_700_000_000)
+        .filename("artifact.bin")
+        .write(Vec::new(), flate2::Compression::fast());
     let mut hdr = hdr;
     hdr.write_all(b"hello").unwrap();
     let hdr = hdr.finish().unwrap();
     let d = flate2::read::GzDecoder::new(hdr.as_slice());
     let h = d.header().unwrap();
-    println!("  gzip header readable: mtime={} filename={:?}", h.mtime(), h.filename().map(|f| String::from_utf8_lossy(f).into_owned()));
+    println!(
+        "  gzip header readable: mtime={} filename={:?}",
+        h.mtime(),
+        h.filename()
+            .map(|f| String::from_utf8_lossy(f).into_owned())
+    );
 
     // ---- zstd (C libzstd via zstd-sys) ----
     let mut zs = Vec::new();
@@ -178,7 +196,9 @@ fn main() {
     println!("  compressed size = {} bytes", xz.len());
     let t = time_median(3, || {
         out.clear();
-        xz2::read::XzDecoder::new(xz.as_slice()).read_to_end(&mut out).unwrap();
+        xz2::read::XzDecoder::new(xz.as_slice())
+            .read_to_end(&mut out)
+            .unwrap();
     });
     row("xz2 (liblzma) decompress -> 8 MiB", small.len(), t, 3);
     assert_eq!(out, small);
@@ -186,12 +206,22 @@ fn main() {
         out.clear();
         lzma_rs::xz_decompress(&mut Cursor::new(xz.as_slice()), &mut out).unwrap();
     });
-    row("lzma-rs (pure Rust) decompress same xz -> 8 MiB", small.len(), t, 3);
+    row(
+        "lzma-rs (pure Rust) decompress same xz -> 8 MiB",
+        small.len(),
+        t,
+        3,
+    );
     assert_eq!(out, small);
 
     // ---- tar ----
     let files: Vec<(String, Vec<u8>)> = (0..1000)
-        .map(|i| (format!("pkg/dir{:02}/file{:04}.bin", i % 20, i), synth(32 * 1024, i + 100)))
+        .map(|i| {
+            (
+                format!("pkg/dir{:02}/file{:04}.bin", i % 20, i),
+                synth(32 * 1024, i + 100),
+            )
+        })
         .collect();
     let tar_bytes = build_tar(&files);
     let payload: usize = files.iter().map(|f| f.1.len()).sum();
@@ -211,7 +241,12 @@ fn main() {
         }
     });
     row("tar read 1000 entries x 32 KiB", payload, t, reps);
-    println!("  entries={} first mtime={} archive bytes={}", entries, first_mtime, tar_bytes.len());
+    println!(
+        "  entries={} first mtime={} archive bytes={}",
+        entries,
+        first_mtime,
+        tar_bytes.len()
+    );
 
     // ---- nested tar.gz ----
     let mut tgz = Vec::new();
@@ -222,7 +257,9 @@ fn main() {
     }
     let t = time_median(reps, || {
         let mut raw = Vec::new();
-        flate2::read::GzDecoder::new(tgz.as_slice()).read_to_end(&mut raw).unwrap();
+        flate2::read::GzDecoder::new(tgz.as_slice())
+            .read_to_end(&mut raw)
+            .unwrap();
         let mut a = tar::Archive::new(raw.as_slice());
         for e in a.entries().unwrap() {
             let mut e = e.unwrap();
@@ -254,7 +291,9 @@ fn main() {
             let mut e = e.unwrap();
             let mut buf = Vec::new();
             e.read_to_end(&mut buf).unwrap();
-            checksum = checksum.wrapping_add(buf.len() as u64).wrapping_add(buf.first().copied().unwrap_or(0) as u64);
+            checksum = checksum
+                .wrapping_add(buf.len() as u64)
+                .wrapping_add(buf.first().copied().unwrap_or(0) as u64);
             entries += 1;
         }
     });
@@ -264,7 +303,12 @@ fn main() {
     let t = time_median(reps, || {
         raw_sum = ar_bytes.iter().fold(0u64, |a, b| a.wrapping_add(*b as u64));
     });
-    row("baseline: byte sum over the same ar bytes", ar_bytes.len(), t, reps);
+    row(
+        "baseline: byte sum over the same ar bytes",
+        ar_bytes.len(),
+        t,
+        reps,
+    );
     println!("  raw_sum={}", raw_sum);
 
     // ---- object: parse this benchmark's own ELF ----
@@ -336,20 +380,25 @@ fn main() {
     println!("  payloads: {}", kinds.join(", "));
 
     // ---- similar ----
-    let left: String = (0..50_000).map(|i| format!("line {} value {}\n", i, i * 7)).collect();
-    let right: String = (0..50_000)
-        .map(|i| {
-            if i % 100 == 0 {
-                format!("line {} value {}\n", i, i * 7 + 1)
-            } else {
-                format!("line {} value {}\n", i, i * 7)
-            }
-        })
-        .collect();
+    let mut left = String::new();
+    for i in 0..50_000 {
+        left.push_str(&format!("line {} value {}\n", i, i * 7));
+    }
+    let mut right = String::new();
+    for i in 0..50_000 {
+        if i % 100 == 0 {
+            right.push_str(&format!("line {} value {}\n", i, i * 7 + 1));
+        } else {
+            right.push_str(&format!("line {} value {}\n", i, i * 7));
+        }
+    }
     let mut changes = 0;
     let t = time_median(reps, || {
         let d = similar::TextDiff::from_lines(left.as_str(), right.as_str());
-        changes = d.iter_all_changes().filter(|c| c.tag() != similar::ChangeTag::Equal).count();
+        changes = d
+            .iter_all_changes()
+            .filter(|c| c.tag() != similar::ChangeTag::Equal)
+            .count();
     });
     println!(
         "{:<44} {:>10} lines {:>9.3} ms  (median of {}) changed lines={}",
