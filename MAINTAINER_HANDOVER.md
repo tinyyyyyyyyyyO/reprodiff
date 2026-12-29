@@ -4,42 +4,82 @@ Plain-English guide for the human owner of this local repository.
 
 ## What you have
 
-A local Git repo at `/workspace/reprodiff` (working title **reprodiff**). Dual license MIT OR Apache-2.0. Nothing has been pushed or published.
+A local Git repository (working title **reprodiff**) that compares build artifacts and classifies why they differ. It is dual-licensed MIT OR Apache-2.0. Nothing has been pushed or published, and no remote is configured.
 
-Phase 0 audited the name and dependency licenses. Phase 1 built the engine, format handlers, classifier, CLI, and fixtures. Bot 3’s executable/text handlers were merged into the same `reprodiff-formats` crate as the archive handlers.
+| Crate | What it does |
+|---|---|
+| `reprodiff-core` | Diff tree, comparator contract, resource limits, BLAKE3 fast path, parallel directory walk |
+| `reprodiff-formats` | Format handlers for archives, compression, executables, Wasm, JSON, TOML, text, and binary fallback |
+| `reprodiff-classify` | Root-cause findings, remediation hints, single-artifact `inspect` |
+| `reprodiff-report` | Tree, JSON, Markdown, and SARIF output |
+| `reprodiff-cli` | The `reprodiff` binary |
+| `fixtures` | Deterministic mutation fixtures, property tests, license checker |
 
-## How to verify today
+## How it was built
+
+This repository was produced by AI-assisted engineering. A lead agent coordinated local coding agents that worked on separate Git branches (archives, executables/classifier/CLI, and QA fixtures) and merged them into `main`. Later work, including parallel directory traversal, benchmarks, and documentation, was done by an AI agent on this Linux host. Commit messages describe the real changes. Review the code and the ADRs yourself before representing the project publicly or publishing it. Third-party crates keep their own licenses; the license check covers the dependency tree.
+
+## Verify on Linux
 
 ```bash
-export PATH="/home/box/.local/rust-1.85.1/bin:$PATH"
-cd /workspace/reprodiff
+export PATH="/home/box/.local/rust-1.85.1/bin:$PATH"   # only on the original development host
+cd reprodiff
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo build -p reprodiff-cli --release
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo run --locked -p reprodiff-fixtures --bin license-check
+cargo build --locked -p reprodiff-cli --release
 ./target/release/reprodiff diff fixtures/pairs/timestamp-drift-nested-tar-gz/left fixtures/pairs/timestamp-drift-nested-tar-gz/right
+./target/release/reprodiff inspect fixtures/compiled/bin/path_build_left
 ```
 
-Sample outputs already generated: `samples/`.
+Sample outputs are in `samples/`. Benchmarks are in `docs/benchmarks-2026-12-29.md`.
 
-## Design choices worth knowing
+## Verify on macOS Apple Silicon
 
-1. **Strongest-probe dispatcher** — handlers vote Strong/Fallback/No; Engine picks the strongest, ties keep registration order; byte fallback is always last.
-2. **Classification is a separate pass** — handlers attach structure; `reprodiff-classify` maps metadata and gaps to `RootCause`.
-3. **Zip bomb defense** — declared uncompressed size is checked *before* inflate. Under ADR defaults the old path could still allocate ~ratio×compressed (~954 MiB); the precheck stops in ~1 ms with ~8 MiB process RSS on this host.
-4. **Symlinks are never followed** — compared by target text. Fixture directory loops use `*.symlink` placeholders for git-friendliness; `fscompare` unit tests create real loops in `/tmp`.
-5. **AI-assisted engineering** — this tree was built by coordinated local bots. Treat commit messages and ADRs as the source of truth for decisions; re-read code before publishing.
+These commands have **not** been run. No macOS machine was available.
+
+```bash
+# Install Rust 1.85.1 if needed: rustup toolchain install 1.85.1 --component rustfmt --component clippy
+cd reprodiff
+rustup run 1.85.1 cargo fmt --all -- --check
+rustup run 1.85.1 cargo clippy --workspace --all-targets --locked -- -D warnings
+rustup run 1.85.1 cargo test --workspace --locked
+rustup run 1.85.1 cargo run --locked -p reprodiff-fixtures --bin license-check
+rustup run 1.85.1 cargo build --locked -p reprodiff-cli --release
+./target/release/reprodiff diff fixtures/pairs/path-leak-build-id-elf/left fixtures/pairs/path-leak-build-id-elf/right
+./target/release/reprodiff diff fixtures/pairs/timestamp-drift-nested-tar-gz/left fixtures/pairs/timestamp-drift-nested-tar-gz/right --format json
+uname -m    # expect arm64
+ls -l target/release/reprodiff
+/usr/bin/time -l ./target/release/reprodiff diff LEFT RIGHT   # peak memory footprint on macOS
+```
+
+The checked-in ELF fixtures are Linux binaries, so they still exercise the ELF parser on macOS. There are no checked-in Mach-O fixtures built on macOS; build two copies of a small program on the Mac and compare them, including a universal binary if you produce one with `lipo`.
+
+## Design choices
+
+1. **Strongest-probe dispatcher.** Handlers vote strong, fallback, or no. The strongest wins, and ties keep registration order. The byte fallback is last.
+2. **Classification is a separate pass.** Handlers record structure and metadata. `reprodiff-classify` maps that to root causes.
+3. **Zip-bomb defense.** A zip member's declared uncompressed size is checked before inflation. The zip-bomb fixture stays near the process baseline memory.
+4. **Symlinks are never followed.** They are compared by target text.
+5. **Parallel directories, sequential meaning.** Directory children are compared in parallel, then replayed in sorted order so limits and output match a sequential walk. A test compares against a sequential reference.
+6. **Pure Rust.** xz uses `lzma-rs`, zstd uses `ruzstd`, and zip is built without default features, to avoid C compression libraries.
 
 ## Known edge cases
 
-- Nested gzip of timestamp-changed tar also reports `COMPRESSION_HEADER_DIFF` on outer compressed size — expected side effect of inner tar header growth.
-- ELF path-leak pairs also surface `BINARY_STRUCTURE_DIFF` / `CONTENT_DIFF` because DWARF and build-id bytes change; fixture checks require expected causes ⊆ actual causes.
-- `cargo-deny` is not installed here; `fixtures` provides an in-tree `license-check` binary aligned with `deny.toml`.
+- A nested gzip around a timestamp-changed tar can also report `COMPRESSION_HEADER_DIFF`, because the compressed bytes changed. The same label appears when the decompressed payload changed.
+- ELF path-leak pairs also surface `BINARY_STRUCTURE_DIFF` or `CONTENT_DIFF` because debug and build-id bytes change. The fixture test requires the expected causes to be present, and allows extra causes.
+- The identical-byte fast path reports `NodeKind::File`.
+- Large nested archives keep decompressed members in memory. The measured 50 MB nested pair peaked around 215 MiB RSS.
+- `cargo-deny` is not installed on the development host. The in-tree `license-check` binary uses the same allow-list as `deny.toml`.
+- `reprodiff --help` previously claimed directories and archives were unsupported. That text was corrected.
 
 ## Pre-publication checklist
 
-- [ ] Re-check crates.io / Homebrew / GitHub name availability.
-- [ ] Run CI on macOS and Windows (workflow drafted in `.github/workflows/ci.yml`).
-- [ ] Decide whether to rename via `scripts/rename.sh` (`artidiff` was the cleanest Phase 0 fallback).
-- [ ] Remove or trim internal notes you do not want public.
+- [ ] Re-check name availability for `reprodiff` on crates.io, Homebrew, and GitHub. `artidiff` was the cleanest fallback in the Phase 0 audit. `scripts/rename.sh <new-name>` renames the product.
+- [ ] Run the test suite on macOS Apple Silicon and on Windows. The workflow in `.github/workflows/ci.yml` covers Linux, macOS, and Windows but has not run.
+- [ ] Re-run the license check and, if installed, `cargo deny check licenses`.
+- [ ] Confirm `cargo package` contents for each crate if you plan to publish to crates.io. Crates are currently `publish = false`.
+- [ ] Decide whether internal notes such as `docs/bot-task-board.md` should stay public.
+- [ ] Review AI-assisted development disclosure for the release notes.
 - [ ] Tag only after you are satisfied with the audit.

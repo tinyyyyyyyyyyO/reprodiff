@@ -2,9 +2,8 @@
 //!
 //! These tests verify the fixtures themselves: determinism, manifest coverage, and the structural
 //! property each root cause or adversarial category depends on. The engine
-//! check at the end only asserts classification when `compare_paths` returns
-//! a result; while it reports "not implemented" it records that the engine
-//! was not exercised.
+//! The engine check at the end runs `compare_paths` on every cause fixture and
+//! fails if the comparison errors or an expected root cause is missing.
 
 use reprodiff_classify::compare_paths;
 use reprodiff_core::{Budget, CompareOptions, LimitKind, ResourceLimits};

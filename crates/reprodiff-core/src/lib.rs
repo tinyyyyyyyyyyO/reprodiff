@@ -374,8 +374,8 @@ impl Default for ResourceLimits {
 #[derive(Clone, Debug)]
 pub struct Budget {
     limits: ResourceLimits,
-    entries: u64,
-    uncompressed_bytes: u64,
+    pub(crate) entries: u64,
+    pub(crate) uncompressed_bytes: u64,
 }
 
 /// Returned when a [Budget] charge would exceed its [ResourceLimits].

@@ -30,7 +30,7 @@ USAGE:
     {PRODUCT_NAME} inspect <PATH> [--format tree|json]
 
 COMMANDS:
-    diff       Compare two files and report differences with root causes
+    diff       Compare two files or directories and report differences with root causes
     inspect    Summarize one artifact and list reproducibility hazards
 
 OPTIONS FOR diff:
@@ -53,12 +53,12 @@ CAUSE TOKENS:
 EXIT CODES:
     0   no reportable difference (inputs identical, or only ignored noise remains)
     1   differences found
-    2   operational error (missing file, directory input, bad arguments)
+    2   operational error (missing input, unreadable input, bad arguments)
 
-LIMITATIONS:
-    Directories and archives are not handled on this branch yet; passing a
-    directory is an operational error. ELF, Mach-O (including universal
-    binaries), PE, WebAssembly, JSON, TOML, text, and binary files are compared.
+FORMATS:
+    Archives and packages (tar, zip, whl, jar, crate, ar, deb), gzip, zstd, xz,
+    and bzip2 wrappers, ELF, Mach-O (including universal binaries), PE,
+    WebAssembly, JSON, TOML, text, directories, and a binary fallback.
 "
     )
 }

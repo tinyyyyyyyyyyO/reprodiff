@@ -9,3 +9,5 @@ publish = false
 
 [dependencies]
 blake3 = "1.8.9"
+# Parallel directory traversal. Already in Cargo.lock via spikes/deps-bench (MIT OR Apache-2.0).
+rayon = "1.12.0"

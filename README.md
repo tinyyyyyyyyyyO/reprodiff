@@ -1,71 +1,105 @@
 # reprodiff
 
-**Working title.** Dual-licensed `MIT OR Apache-2.0`. Local review candidate — not published.
+**Working title.** Dual-licensed `MIT OR Apache-2.0`. Local review candidate, not published.
 
-`reprodiff` is a single-binary Rust tool that compares build artifacts and classifies *why* they differ: timestamps, archive ordering, ownership metadata, compression headers, embedded build paths, build-ids, and real content changes. It understands nested archives (`.tar.gz`, `.whl`, `.jar`, `.deb`), ELF/Mach-O/PE/Wasm binaries, and JSON/TOML/text.
+`reprodiff` compares two build artifacts and explains *why* they differ. It recurses into nested archives and packages (`.tar`, `.tar.gz`, `.zip`, `.whl`, `.jar`, `.crate`, `.ar`, `.deb`), looks inside ELF, Mach-O, PE, and WebAssembly binaries, and compares JSON, TOML, and text structurally. Each difference gets a machine-readable root cause and a remediation hint, for example `TIMESTAMP_DRIFT`, `ORDERING_DRIFT`, `METADATA_DRIFT`, `COMPRESSION_HEADER_DIFF`, `PATH_LEAK`, `BUILD_ID_OR_UUID_DIFF`, `BINARY_STRUCTURE_DIFF`, or `CONTENT_DIFF`.
+
+It is written in pure Rust, ships as one binary, and can be embedded as a library. It does not shell out to `tar`, `unzip`, `readelf`, or `diff`.
 
 ## 60-second quickstart
 
 ```bash
-export PATH="/home/box/.local/rust-1.85.1/bin:$PATH"   # if needed on this host
-cargo build -p reprodiff-cli --release
+cargo build --locked -p reprodiff-cli --release
 ./target/release/reprodiff diff left/ right/
 ./target/release/reprodiff diff a.whl b.whl --format json
-./target/release/reprodiff diff a.whl b.whl --ignore-noise
-./target/release/reprodiff inspect prog --format tree
+./target/release/reprodiff diff a.tar.gz b.tar.gz --ignore-noise
+./target/release/reprodiff diff a.deb b.deb --fail-on content
+./target/release/reprodiff inspect prog
 ```
 
-Exit codes: `0` no reportable difference, `1` differences (or `--fail-on` match), `2` usage/IO error.
+Exit codes: `0` no reportable difference, `1` differences found (or a `--fail-on` cause matched), `2` usage or I/O error.
 
-### Example (timestamp drift in a nested `.tar.gz`)
+`--ignore-noise` without a value ignores timestamp, ordering, metadata, and compression drift, so you can check whether two builds are semantically identical. `--format` accepts `tree`, `json`, `markdown`, and `sarif`. `--max-depth` and `--max-bytes` tighten the resource limits.
+
+## Example: timestamp drift in a nested `.tar.gz`
 
 ```text
 Root causes:
   TIMESTAMP_DRIFT (1)
-    - .../pkg/config.txt: mtime differs: 1700000000 vs 1700000001
-    fix: Normalize timestamps, for example with SOURCE_DATE_EPOCH ...
+    - fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz!/gzip!/pkg/config.txt: mtime differs: 1700000000 vs 1700000001
+    fix: Normalize timestamps, for example with SOURCE_DATE_EPOCH or by clamping mtimes.
+  COMPRESSION_HEADER_DIFF (2)
+    - fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz: other("compressed-bytes") differs: 582 bytes vs 586 bytes
+    - fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz: other("compressed-bytes") differs: 710 bytes vs 713 bytes
+    fix: Pin the compressor and level, and omit gzip header names and timestamps, for example gzip -n.
 ```
 
-More samples live under [`samples/`](samples/).
+The full tree, plus JSON, Markdown, SARIF, and `inspect` output, is in [`samples/`](samples/).
 
-## What it does
+## Library usage
 
-| Capability | Status in this tree |
+The crates are not published. Depend on them by path. `reprodiff_classify::compare_paths` runs every format handler and then attaches root causes. The `compare_paths` in `reprodiff-core` alone only knows directories, files, and symlinks.
+
+```rust
+use std::path::Path;
+use reprodiff_core::CompareOptions;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let node = reprodiff_classify::compare_paths(
+        Path::new("left/artifact.tar.gz"),
+        Path::new("right/artifact.tar.gz"),
+        &CompareOptions::default(),
+    )?;
+    for cause in node.causes() {
+        println!("{}: {}", cause.as_str(), cause.remediation());
+    }
+    print!("{}", reprodiff_report::render(&node, reprodiff_report::Format::Tree));
+    Ok(())
+}
+```
+
+This snippet was compiled and run against the timestamp-drift fixture on the development host.
+
+## Benchmarks
+
+Linux x86_64, Intel Xeon, 8 CPUs, rustc 1.85.1, release build, warm page cache. Full method and raw context: [`docs/benchmarks-2026-12-29.md`](docs/benchmarks-2026-12-29.md).
+
+| Measurement | Result |
 |---|---|
-| Directory + file + symlink compare (no follow) | yes |
-| tar / zip / ar / deb + gzip / zstd / xz / bzip2 | yes |
-| ELF / Mach-O / PE / Wasm structure | yes |
-| JSON / TOML / text line diffs | yes |
-| Root-cause classification + `inspect` | yes |
-| Reporters: tree / JSON / Markdown / SARIF | yes |
-| `--ignore-noise` / `--fail-on` | yes |
-| Zip-bomb / entry / depth / ratio limits | yes |
+| Release binary size | 2,658,400 bytes |
+| Startup, `reprodiff --version`, median of 200 | 0.57 ms |
+| Nested tar of 19 `.tar.gz`, 50,155,520 bytes per side, 99.99998% of payload bytes identical, median of 10 | 171.91 ms, peak RSS 220,556 KiB |
+| Same nested tar, identical inputs, median of 10 | 75.82 ms, peak RSS 100,820 KiB |
+| Two directories, 10,000 files of 8 KiB, 8 threads, median of 7 | 92.48 ms |
+| Same directories with `RAYON_NUM_THREADS=1` | 555.44 ms |
+| Zip-bomb fixture, median of 20 | 3.17 ms, peak RSS 12,516 KiB |
 
-## Architecture (short)
+`diffoscope` is not installed on the measurement host, so no comparison with it is reported. macOS and Windows were not measured.
 
-`reprodiff-core` owns the `DiffNode` IR, `Engine` dispatcher, BLAKE3 fast path, and filesystem walk. `reprodiff-formats` registers format handlers. `reprodiff-classify` attaches root causes. `reprodiff-report` renders output. `reprodiff-cli` is the binary.
+## Architecture
 
-See [`docs/adr/0001-architecture-and-ir.md`](docs/adr/0001-architecture-and-ir.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md).
+`reprodiff-core` owns the `DiffNode` tree, the `Comparator` trait, the BLAKE3 identical-content fast path, resource limits, and parallel directory traversal. `reprodiff-formats` registers the format handlers. `reprodiff-classify` attaches root causes and implements `inspect`. `reprodiff-report` renders tree, JSON, Markdown, and SARIF. `reprodiff-cli` is the binary.
 
-## Develop
+See [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-```bash
-export PATH="/home/box/.local/rust-1.85.1/bin:$PATH"
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-```
+## Limitations
 
-Regenerate fixtures: `cargo run --locked -p reprodiff-fixtures --bin generate-fixtures`.
+- macOS and Windows are covered by the CI draft but were not run. Only Linux x86_64 was tested.
+- The identical-byte fast path labels a node `NodeKind::File` even when the bytes are an ELF or archive. The structural kind appears once the bytes differ.
+- `COMPRESSION_HEADER_DIFF` is also attached when a gzip stream's compressed bytes differ because the decompressed payload changed.
+- Peak memory for large nested archives is several times the input size, because decompressed members are held in memory.
+- One-sided directories (present on only one side) are listed sequentially. Two-sided directory comparison and subtree hashing run in parallel.
+- Directory symlink-loop fixtures use `*.symlink` placeholder files. Real filesystem symlink loops are covered by a unit test. Symlinks are never followed.
+- The name `reprodiff` was unused on crates.io and Homebrew core at the Phase 0 audit. Check again before publishing.
+- It explains differences. It does not rebuild artifacts.
 
-## Honest limitations
+## Roadmap ideas for v0.2
 
-- macOS / Windows CI is drafted but not executed on this Linux x86_64 host.
-- Identical-byte fast path reports `NodeKind::File` even for ELF/etc.; structural kind appears once bytes differ.
-- Directory symlink-loop *fixtures* use `*.symlink` placeholders; real FS symlink loops are covered by a unit test and are never followed.
-- Package name `reprodiff` was clear on crates.io / Homebrew core at Phase 0 audit time — re-check before any publish.
-- Not a full reproducible-builds policy engine; it explains diffs, it does not rebuild.
+- Streaming decompression that does not keep every nested member in memory.
+- Parallel listing of one-sided directories.
+- More precise separation of compression-header changes from payload changes.
+- macOS and Windows verification.
 
 ## License
 
-MIT OR Apache-2.0. See `LICENSE-MIT` and `LICENSE-APACHE`.
+`MIT OR Apache-2.0`. See [`LICENSE-MIT`](LICENSE-MIT) and [`LICENSE-APACHE`](LICENSE-APACHE).
