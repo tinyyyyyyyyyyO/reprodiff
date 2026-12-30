@@ -17,7 +17,7 @@ fi
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-old="$(tr -d '[:space:]' < product-name.txt)"
+old="$(tr -d '[:space:]' < crates/reprodiff-core/product-name.txt)"
 if [ "$old" = "$new" ]; then
   echo "already named $new"
   exit 0
@@ -29,7 +29,7 @@ while IFS= read -r d; do
   git mv "$d" "$(dirname "$d")/$new${base#"$old"}"
 done < <(git ls-files | xargs -n1 dirname | sort -u | awk -v old="$old" -F/ '{ if ($NF ~ "^" old) print }' | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
 
-printf '%s\n' "$new" > product-name.txt
+printf '%s\n' "$new" > "crates/$new-core/product-name.txt"
 
 # Replace the old name in tracked text files, including Cargo manifests.
 git ls-files -z | xargs -0 grep -Il "$old" -- 2>/dev/null | while IFS= read -r f; do

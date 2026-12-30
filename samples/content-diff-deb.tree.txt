@@ -1,5 +1,6 @@
 Root causes:
-  CONTENT_DIFF (1)
+  CONTENT_DIFF (2)
+    - fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./etc/demo/demo.conf: toml structural value differs
     - fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./etc/demo/demo.conf!/$.enabled: toml content differs
     fix: Inspect the payload difference; the content itself differs.
 
@@ -12,6 +13,7 @@ Root causes:
         └── ~ fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip [tar] modified
             ├──   fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./usr/share/demo/data.txt [archive-entry] identical
             └── ~ fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./etc/demo/demo.conf [toml] modified
+                ├── finding CONTENT_DIFF: toml structural value differs
                 └── ~ fixtures/pairs/content-diff-deb/left/demo_1.0_all.deb!/data.tar.gz!/gzip!/./etc/demo/demo.conf!/$.enabled [toml] modified
                     ├── value: 1 -> 0
                     └── finding CONTENT_DIFF: toml content differs

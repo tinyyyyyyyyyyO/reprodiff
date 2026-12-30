@@ -8,7 +8,7 @@ description = "Format handlers for reprodiff: archives, compression, ELF/Mach-O/
 publish = false
 
 [dependencies]
-reprodiff-core = { path = "../reprodiff-core" }
+reprodiff-core = { version = "0.1.0", path = "../reprodiff-core" }
 rawzip = "0.5.3"
 flate2 = { version = "1.2.0", default-features = false, features = ["rust_backend"] }
 lzma-rs = "0.3.0"

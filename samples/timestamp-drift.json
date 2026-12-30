@@ -6,8 +6,8 @@
     "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left",
     "kind": "directory",
     "status": "modified",
-    "left_digest": "9c85c7c911953b3b7ca3f5354cc2822b3b85f0a0c147e27ae5d39748f248c32c",
-    "right_digest": "78812a2a41d2d135a977468b12f35d4041612bb2a8b9be3aee0fa8f4b33d86b3",
+    "left_digest": "d96a40deeafb4c4c5363c921dbfc6493c2909010d196e8d9cdc1c4d594e8d794",
+    "right_digest": "6ec275a96834be8fcd8c02d3eaa4996d8307cc55554e97784c06319c060ba6ac",
     "metadata": [],
     "findings": [],
     "warnings": [],
@@ -36,8 +36,8 @@
                 "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz",
                 "kind": "gzip",
                 "status": "modified",
-                "left_digest": null,
-                "right_digest": null,
+                "left_digest": "a9de483926c2c89a49ed3fff16afa44324ac47dbfa160089dba6e2edc56965fd",
+                "right_digest": "675203256615036470dbc8c85ae3ae4213aedfcba8469c70701bca83adfc9e34",
                 "metadata": [
                   {"key": "size", "left": "710", "right": "713"}
                 ],

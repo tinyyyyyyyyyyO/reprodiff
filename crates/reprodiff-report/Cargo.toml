@@ -8,4 +8,4 @@ description = "Tree, JSON, Markdown, and SARIF reporters for reprodiff diff tree
 publish = false
 
 [dependencies]
-reprodiff-core = { path = "../reprodiff-core" }
+reprodiff-core = { version = "0.1.0", path = "../reprodiff-core" }

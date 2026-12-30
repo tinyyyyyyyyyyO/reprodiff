@@ -221,3 +221,42 @@ fn max_depth_zero_warns() {
     ]);
     assert!(code == 0 || code == 1, "{out}");
 }
+
+#[cfg(unix)]
+#[test]
+fn direct_file_diff_keeps_modes_and_link_types() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let left = tmp("mode-left", b"target");
+    let right = tmp("mode-right", b"target");
+    std::fs::set_permissions(&left, std::fs::Permissions::from_mode(0o644)).unwrap();
+    std::fs::set_permissions(&right, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let compare = || {
+        run(&[
+            "diff",
+            left.to_str().unwrap(),
+            right.to_str().unwrap(),
+            "--format=json",
+        ])
+    };
+    let (code, out, _) = compare();
+    assert_eq!(code, 1);
+    assert!(
+        out.contains("METADATA_DRIFT") && !out.contains("CONTENT_DIFF"),
+        "{out}"
+    );
+    std::fs::write(&right, b"changed").unwrap();
+    let (_, out, _) = compare();
+    assert!(
+        out.contains("METADATA_DRIFT") && out.contains("CONTENT_DIFF"),
+        "{out}"
+    );
+    std::fs::remove_file(&right).unwrap();
+    symlink("target", &right).unwrap();
+    let (code, out, _) = compare();
+    assert_eq!(code, 1);
+    assert!(
+        out.contains("type-changed") && out.contains("CONTENT_DIFF"),
+        "{out}"
+    );
+    std::fs::remove_file(right).unwrap();
+}
