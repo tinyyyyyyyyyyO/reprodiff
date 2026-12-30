@@ -32,7 +32,7 @@ Root causes:
     fix: Normalize timestamps, for example with SOURCE_DATE_EPOCH or by clamping mtimes.
 ```
 
-The full tree, plus JSON, Markdown, SARIF, and `inspect` output, is in [`samples/`](samples/).
+The full tree, plus JSON, Markdown, SARIF, and `inspect` output, is in [`samples/`](samples/). Directory digests include permission bits. The JSON example uses a Linux checkout with a `0022` umask.
 
 ## Compression differences
 
