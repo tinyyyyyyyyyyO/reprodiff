@@ -112,8 +112,7 @@ impl Engine {
     /// Dispatches one in-memory pair.
     ///
     /// The identical-content fast path compares BLAKE3 digests and then the
-    /// bytes themselves, and returns an Identical node without invoking any
-    /// comparator, unless both modes are known and differ.
+    /// bytes themselves. Equal payloads need only a metadata comparison.
     ///
     /// charge is false when the caller (directory traversal) has already
     /// charged this node as a visited entry.
@@ -148,11 +147,15 @@ impl Engine {
         let right_digest = digest_bytes(right.bytes);
         let same_bytes = left_digest == right_digest && left.bytes == right.bytes;
         let mode_diff = mode_difference(left.mode, right.mode);
-        if same_bytes && mode_diff.is_none() {
+        if same_bytes {
             self.stats.fast_path_hits.fetch_add(1, Ordering::Relaxed);
             let mut node = DiffNode::leaf(left.path, NodeKind::File, DiffStatus::Identical);
             node.left_digest = Some(left_digest);
             node.right_digest = Some(right_digest);
+            if let Some(diff) = mode_diff {
+                node.metadata.push(diff);
+                node.status = DiffStatus::Modified;
+            }
             return Ok(node);
         }
 
@@ -175,14 +178,18 @@ impl Engine {
         if node.right_digest.is_none() {
             node.right_digest = Some(right_digest);
         }
-        if same_bytes {
-            if let Some(diff) = mode_diff {
-                if !node.metadata.iter().any(|m| m.key == MetadataKey::Mode) {
-                    node.metadata.push(diff);
-                }
-                if node.status == DiffStatus::Identical {
-                    node.status = DiffStatus::Modified;
-                }
+        // A handler may not model every physical byte. Never certify
+        // different inputs as byte-identical when parsed fields match.
+        if node.is_identical() {
+            node.status = DiffStatus::Modified;
+            node.findings.push(crate::Finding {
+                cause: crate::RootCause::ContentDiff,
+                detail: Some("raw bytes differ outside the parsed fields".into()),
+            });
+        }
+        if let Some(diff) = mode_diff {
+            if !node.metadata.iter().any(|m| m.key == MetadataKey::Mode) {
+                node.metadata.push(diff);
             }
         }
         Ok(node)

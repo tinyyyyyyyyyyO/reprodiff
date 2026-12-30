@@ -1,6 +1,7 @@
 //! Shared helpers for archive and compression handlers: bounded output,
 //! metadata bookkeeping, member matching, and nested recursion.
 
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, Write};
 
 use reprodiff_core::{
@@ -271,12 +272,6 @@ pub struct ParsedArchive {
     pub error: Option<String>,
 }
 
-fn occurrence_key(members: &[Member], idx: usize) -> (String, usize) {
-    let name = &members[idx].name;
-    let occ = members[..idx].iter().filter(|m| m.name == *name).count();
-    (name.clone(), occ)
-}
-
 /// Compares two parsed archives and builds the children of the archive node.
 pub fn compare_members(
     ctx: &mut CompareContext<'_>,
@@ -285,41 +280,15 @@ pub fn compare_members(
     right: &ParsedArchive,
     node: &mut DiffNode,
 ) -> Result<(), CompareError> {
-    let mut right_index: Vec<Option<usize>> = Vec::new();
+    // FIFO matching preserves duplicate occurrences. Output order never
+    // depends on hash iteration and no entry scans the list of prior names.
+    let mut by_name: HashMap<&str, VecDeque<usize>> = HashMap::new();
+    for (j, member) in right.members.iter().enumerate() {
+        by_name.entry(&member.name).or_default().push_back(j);
+    }
     let mut used = vec![false; right.members.len()];
-    let mut right_keys: Vec<(String, usize)> = (0..right.members.len())
-        .map(|i| occurrence_key(&right.members, i))
-        .collect();
-    for i in 0..left.members.len() {
-        let key = occurrence_key(&left.members, i);
-        let found = right_keys
-            .iter()
-            .position(|k| *k == key)
-            .filter(|&j| !used[j]);
-        if let Some(j) = found {
-            used[j] = true;
-            right_keys[j].0 = String::from("\u{0}matched");
-            right_index.push(Some(j));
-        } else {
-            right_index.push(None);
-        }
-    }
-
-    // Entry order: identical member multisets stored in different order.
-    let mut lnames: Vec<&str> = left.members.iter().map(|m| m.name.as_str()).collect();
-    let mut rnames: Vec<&str> = right.members.iter().map(|m| m.name.as_str()).collect();
-    let lseq = lnames.join("\n");
-    let rseq = rnames.join("\n");
-    lnames.sort_unstable();
-    rnames.sort_unstable();
-    if lnames == rnames && lseq != rseq {
-        node.metadata.push(MetadataDiff {
-            key: MetadataKey::EntryOrder,
-            left: Some(lseq),
-            right: Some(rseq),
-        });
-    }
-
+    let mut reordered = false;
+    let mut matched = 0;
     for (i, lm) in left.members.iter().enumerate() {
         if let Err(e) = ctx.budget.charge_entry() {
             node.warnings
@@ -327,8 +296,14 @@ pub fn compare_members(
             return Ok(());
         }
         let path = nested_path(archive_path, &lm.name);
-        match right_index[i] {
+        match by_name
+            .get_mut(lm.name.as_str())
+            .and_then(VecDeque::pop_front)
+        {
             Some(j) => {
+                used[j] = true;
+                matched += 1;
+                reordered |= i != j;
                 let rm = &right.members[j];
                 let child = compare_member_pair(ctx, &path, lm, rm)?;
                 node.children.push(child);
@@ -339,6 +314,20 @@ pub fn compare_members(
                 node.children.push(child);
             }
         }
+    }
+    if reordered && matched == left.members.len() && matched == right.members.len() {
+        let sequence = |a: &ParsedArchive| {
+            a.members
+                .iter()
+                .map(|m| m.name.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        node.metadata.push(MetadataDiff {
+            key: MetadataKey::EntryOrder,
+            left: Some(sequence(left)),
+            right: Some(sequence(right)),
+        });
     }
     for (j, rm) in right.members.iter().enumerate() {
         if used[j] {
@@ -374,86 +363,56 @@ fn compare_member_pair(
     let mut warnings = lm.warnings.clone();
     warnings.extend(rm.warnings.iter().cloned());
 
-    let mut children = Vec::new();
-    let mut content_differs = false;
-    let mut kind = if lm.kind == rm.kind {
-        lm.kind
-    } else {
-        NodeKind::ArchiveEntry
-    };
-
-    if lm.has_payload || rm.has_payload {
-        if lm.data == rm.data && !lm.truncated && !rm.truncated {
-            // Identical payload bytes: still identical content.
-        } else if lm.truncated || rm.truncated {
-            content_differs = lm.data != rm.data;
+    let mut node = if lm.kind != rm.kind || lm.has_payload != rm.has_payload {
+        DiffNode::leaf(path, NodeKind::ArchiveEntry, DiffStatus::TypeChanged)
+    } else if lm.has_payload && lm.data != rm.data && lm.kind != NodeKind::Symlink {
+        let next_depth = ctx.depth.saturating_add(1);
+        if lm.truncated || rm.truncated {
+            DiffNode::leaf(path, lm.kind, DiffStatus::Modified)
+        } else if let Err(e) = ctx.budget.check_depth(next_depth) {
+            warnings.push(warning(
+                e.limit,
+                path,
+                "depth limit reached; nested payload not expanded",
+            ));
+            DiffNode::leaf(path, lm.kind, DiffStatus::Modified)
         } else {
-            let next_depth = ctx.depth.saturating_add(1);
-            if let Err(e) = ctx.budget.check_depth(next_depth) {
-                warnings.push(warning(
-                    e.limit,
+            // Keep the entire nested result, including findings, type changes
+            // and digests. The enclosing member already owns the mode.
+            ctx.dispatcher.compare_nested(
+                ctx.budget,
+                next_depth,
+                Artifact {
                     path,
-                    "depth limit reached; nested payload not expanded",
-                ));
-                content_differs = lm.data != rm.data;
-            } else {
-                let nested = ctx.dispatcher.compare_nested(
-                    ctx.budget,
-                    next_depth,
-                    Artifact {
-                        path,
-                        bytes: &lm.data,
-                        mode: lm.mode,
-                    },
-                    Artifact {
-                        path,
-                        bytes: &rm.data,
-                        mode: rm.mode,
-                    },
-                )?;
-                if nested.status != DiffStatus::Identical || !nested.warnings.is_empty() {
-                    content_differs = true;
-                }
-                // Keep nested structure only when it adds information.
-                if nested.kind != NodeKind::Binary && nested.kind != NodeKind::File
-                    || !nested.children.is_empty()
-                    || !nested.metadata.is_empty()
-                {
-                    kind = if lm.kind == rm.kind && lm.kind != NodeKind::ArchiveEntry {
-                        lm.kind
-                    } else {
-                        nested.kind
-                    };
-                    children = nested.children;
-                    metadata.extend(nested.metadata);
-                    warnings.extend(nested.warnings);
-                } else {
-                    content_differs = content_differs || nested.status != DiffStatus::Identical;
-                    warnings.extend(nested.warnings);
-                }
-                if nested.status == DiffStatus::TypeChanged {
-                    content_differs = true;
-                }
+                    bytes: &lm.data,
+                    mode: None,
+                },
+                Artifact {
+                    path,
+                    bytes: &rm.data,
+                    mode: None,
+                },
+            )?
+        }
+    } else {
+        DiffNode::leaf(path, lm.kind, DiffStatus::Identical)
+    };
+    // Archive mtimes and a nested gzip header's mtime are independent.
+    if matches!(
+        node.kind,
+        NodeKind::Gzip | NodeKind::Zstd | NodeKind::Bzip2 | NodeKind::Xz
+    ) {
+        for m in &mut metadata {
+            if m.key == MetadataKey::Mtime {
+                m.key = MetadataKey::Other("member-mtime".into());
             }
         }
     }
-
-    let status = if content_differs
-        || !metadata.is_empty()
-        || lm.kind != rm.kind
-        || children.iter().any(|c| c.status != DiffStatus::Identical)
-    {
-        DiffStatus::Modified
-    } else {
-        DiffStatus::Identical
-    };
-    let mut node = DiffNode::leaf(path, kind, status);
+    metadata.append(&mut node.metadata);
     node.metadata = metadata;
-    node.children = children;
+    warnings.append(&mut node.warnings);
     node.warnings = warnings;
-    if !node.warnings.is_empty() && node.status == DiffStatus::Identical {
-        node.status = DiffStatus::Modified;
-    }
+    finalize(&mut node);
     Ok(node)
 }
 

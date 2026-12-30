@@ -326,7 +326,12 @@ pub fn parse_tar(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
         pos = next;
     }
 
-    if pos < data.len() && data[pos..].iter().any(|&b| b != 0) && archive.error.is_none() {
+    if zero_blocks >= 2 && pos < data.len() && data[pos..].iter().all(|&b| b == 0) {
+        archive.meta.set(
+            MetadataKey::Other("tar-padding".into()),
+            (data.len() - pos).to_string(),
+        );
+    } else if pos < data.len() && data[pos..].iter().any(|&b| b != 0) && archive.error.is_none() {
         archive.meta.set(
             MetadataKey::Other("tar-trailing-bytes".into()),
             (data.len() - pos).to_string(),
