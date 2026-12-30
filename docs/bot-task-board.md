@@ -1,3 +1,5 @@
+> Historical planning notes. See [the README](../README.md) for current features and verification.
+
 # Bot task board
 
 Parallel implementation starts only after the Phase 0 contracts are frozen. They are frozen in "crates/reprodiff-core/src/lib.rs" and "docs/adr/0001-architecture-and-ir.md".

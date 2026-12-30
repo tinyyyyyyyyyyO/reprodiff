@@ -4,4 +4,4 @@ kind = "root-cause"
 expected_root_causes = ["COMPRESSION_HEADER_DIFF"]
 category = "root-cause"
 description = "Same payload compressed with gzip level 1 vs level 9; header mtime identical."
-engine_check = "pending: compare_paths is not implemented in Phase 0; fixture properties are checked by tests/fixtures.rs"
+engine_check = "See tests/fixtures.rs for fixture properties and expected root causes"

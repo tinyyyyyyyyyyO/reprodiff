@@ -201,3 +201,21 @@ fn compressed_nested_archives_keep_their_specific_root_causes() {
     assert!(causes(&json).contains("CONTENT_DIFF"), "{json}");
     assert!(!causes(&json).contains("COMPRESSION_HEADER_DIFF"), "{json}");
 }
+
+#[test]
+fn truncation_fails_even_when_the_requested_cause_is_absent() {
+    let t = Temp::new("filtered-limit");
+    let (l, r) = write_pair(&t, &gzip(b"one", 1, 1, None), &gzip(b"two", 1, 2, None));
+    let mut flags = vec!["--format=json", "--fail-on=path-leak"];
+    let (code, complete) = run(&l, &r, &flags);
+    assert_eq!(code, 0);
+    assert!(!complete.contains("UncompressedBytes"));
+    flags.push("--max-bytes=1");
+    let (code, limited) = run(&l, &r, &flags);
+    assert_eq!(code, 1);
+    assert!(limited.contains("UncompressedBytes"));
+    for report in [&complete, &limited] {
+        assert!(causes(report).contains("CONTENT_DIFF"));
+        assert!(!causes(report).contains("PATH_LEAK"));
+    }
+}

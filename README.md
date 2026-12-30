@@ -1,23 +1,63 @@
 # reprodiff
 
-**Working title.** Dual-licensed `MIT OR Apache-2.0`. Unpublished review candidate.
+[![CI](https://github.com/tinyyyyyyyyyyO/reprodiff/actions/workflows/ci.yml/badge.svg)](https://github.com/tinyyyyyyyyyyO/reprodiff/actions/workflows/ci.yml)
+[Downloads](https://github.com/tinyyyyyyyyyyO/reprodiff/releases/latest) · [Example reports](samples/) · [Contribute](CONTRIBUTING.md)
 
-`reprodiff` compares two build artifacts and explains *why* they differ. It recurses into nested archives and packages (`.tar`, `.tar.gz`, `.zip`, `.whl`, `.jar`, `.crate`, `.ar`, `.deb`), looks inside ELF, Mach-O, PE, and WebAssembly binaries, and compares JSON, TOML, and text structurally. Each difference gets a machine-readable root cause and a remediation hint, for example `TIMESTAMP_DRIFT`, `ORDERING_DRIFT`, `METADATA_DRIFT`, `COMPRESSION_HEADER_DIFF`, `PATH_LEAK`, `BUILD_ID_OR_UUID_DIFF`, `BINARY_STRUCTURE_DIFF`, or `CONTENT_DIFF`.
+**Two builds, different checksums. What changed?** Compare release archives, Python wheels, JARs, executables or directories. reprodiff follows nested files, groups differences by cause and suggests what to check next.
 
-It is written in pure Rust, ships as one binary, and can be embedded as a library. It does not shell out to `tar`, `unzip`, `readelf`, or `diff`.
+For example, these two tarballs contain another compressed archive. A single timestamp inside that archive differs by one second.
 
-## 60-second quickstart
-
-```bash
-cargo build --locked -p reprodiff-cli --release
-./target/release/reprodiff diff left/ right/
-./target/release/reprodiff diff a.whl b.whl --format json
-./target/release/reprodiff diff a.tar.gz b.tar.gz --ignore-noise
-./target/release/reprodiff diff a.deb b.deb --fail-on content
-./target/release/reprodiff inspect prog
+```sh
+pair=fixtures/pairs/timestamp-drift-nested-tar-gz
+reprodiff diff "$pair/left" "$pair/right"                  # exits 1
+reprodiff diff "$pair/left" "$pair/right" --ignore-noise   # exits 0
 ```
 
-Exit codes: `0` no reportable difference, `1` differences found (or a `--fail-on` cause matched), `2` usage or I/O error.
+The [full report](samples/timestamp-drift.tree.txt) points to `bundle/inner.tar.gz` and then `pkg/config.txt`. Its timestamp changed from `1700000000` to `1700000001`. Check how the build sets `SOURCE_DATE_EPOCH`.
+
+## Install
+
+Download the [release archive](https://github.com/tinyyyyyyyyyyO/reprodiff/releases/latest) for your platform, check it against `SHA256SUMS`, extract it and run `reprodiff --version` from your PATH. Alternatively, build from this repository with Rust 1.85.1 and Cargo.
+
+```sh
+cargo install --locked --path crates/reprodiff-cli
+```
+
+The CLI uses Rust libraries for parsing. It runs without external archive or diff tools. For a comparison from CI, the GitHub Action below builds the CLI from the specified revision.
+
+## Compare your own builds
+
+```sh
+reprodiff diff left/ right/
+reprodiff diff a.whl b.whl --format json
+reprodiff diff a.tar.gz b.tar.gz --ignore-noise
+reprodiff diff a.deb b.deb --fail-on content
+reprodiff inspect prog
+```
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | No reportable difference under your filters |
+| 1 | A reportable difference or a truncated comparison |
+| 2 | Usage or I/O error |
+
+A limit warning forces exit 1 even when the selected `--fail-on` cause is absent. Check the warnings in the JSON report before interpreting a failure. For strict reproducibility, compare checksums and inspect the unfiltered result. Ignoring metadata can hide permission changes.
+
+## GitHub Actions
+
+Add this step after building or downloading both artifacts. Use a Linux runner with a compatible Rust toolchain. The action writes JSON to the job log and exposes `exit-code`. Set `ignore-noise` to `'true'` only if your policy permits it.
+
+```yaml
+- name: Compare release artifacts
+  uses: tinyyyyyyyyyyO/reprodiff@v0.1.0
+  with:
+    left: dist/build-a.whl
+    right: dist/build-b.whl
+    ignore-noise: 'false'
+```
+
+## Filters and formats
+
 
 `--ignore-noise` without a value ignores timestamp, ordering, metadata, and compression drift, while keeping findings about changed content. A clean filtered result can still mean that the bytes differ. `--format` accepts `tree`, `json`, `markdown`, and `sarif`. `--max-depth` and `--max-bytes` tighten the resource limits.
 
@@ -42,7 +82,7 @@ A changed structured payload, such as a tar archive inside gzip, keeps the more 
 
 ## Library usage
 
-The crates are not published. Depend on them by path. `reprodiff_classify::compare_paths` runs every format handler and then attaches root causes. The `compare_paths` in `reprodiff-core` alone only knows directories, files, and symlinks.
+The crates are not published on crates.io. Depend on them by path. `reprodiff_classify::compare_paths` runs every format handler and then attaches root causes. The `compare_paths` in `reprodiff-core` alone only knows directories, files, and symlinks.
 
 ```rust
 use std::path::Path;
@@ -62,7 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-This snippet was compiled and run against the timestamp-drift fixture on the development host.
+See [the architecture guide](ARCHITECTURE.md) for format dispatch and resource limits.
 
 ## Verification
 
@@ -110,6 +150,10 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - Streaming decompression that does not keep every nested member in memory.
 - Parallel listing of one-sided directories.
 - Broader fixture coverage for Windows junctions and macOS universal binaries.
+
+## Development
+
+This project was built with AI assistance. See [the maintainer notes](MAINTAINER_HANDOVER.md) for the development process and verification steps. Reports can contain build paths and file contents. Review them before sharing.
 
 ## License
 

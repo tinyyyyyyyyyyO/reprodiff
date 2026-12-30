@@ -87,3 +87,44 @@ jobs:
           name: reprodiff-${{ runner.os }}-${{ runner.arch }}
           path: dist/reprodiff-*.*
           if-no-files-found: error
+
+  action-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.85.1
+      - uses: ./
+        with:
+          left: fixtures/pairs/timestamp-drift-nested-tar-gz/left
+          right: fixtures/pairs/timestamp-drift-nested-tar-gz/right
+          ignore-noise: 'true'
+      - run: python3 scripts/check-packages.py
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.1.0'
+    needs: [test, fmt, clippy, license, distribution, action-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: reprodiff-*
+          merge-multiple: true
+          path: downloads
+      - name: Publish tested release archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd downloads
+          files=(reprodiff-*.tar.gz reprodiff-*.zip)
+          test "${#files[@]}" -eq 3
+          sha256sum "${files[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "reprodiff $GITHUB_REF_NAME" --notes-file ../CHANGELOG.md "${files[@]}" SHA256SUMS

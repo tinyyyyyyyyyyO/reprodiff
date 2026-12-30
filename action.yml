@@ -1,0 +1,44 @@
+name: "reprodiff"
+description: "Compare two build artifacts and explain differences in the job log"
+inputs:
+  left:
+    description: "First artifact or directory"
+    required: true
+  right:
+    description: "Second artifact or directory"
+    required: true
+  ignore-noise:
+    description: "Ignore timestamp, ordering, permissions and compression differences"
+    required: false
+    default: "false"
+outputs:
+  exit-code:
+    description: "0 for a match, 1 for differences or truncation, 2 for a comparison error"
+    value: ${{ steps.compare.outputs.code }}
+runs:
+  using: composite
+  steps:
+    - id: compare
+      shell: bash
+      env:
+        LEFT_INPUT: ${{ inputs.left }}
+        RIGHT_INPUT: ${{ inputs.right }}
+        IGNORE_NOISE: ${{ inputs.ignore-noise }}
+      run: |
+        set -euo pipefail
+        case "$IGNORE_NOISE" in
+          true) flags=(--ignore-noise) ;;
+          false) flags=() ;;
+          *) echo "ignore-noise must be true or false" >&2; exit 2 ;;
+        esac
+        for input in "$LEFT_INPUT" "$RIGHT_INPUT"; do
+          if [[ -z "$input" || "$input" == -* ]]; then
+            echo "Pass a path such as ./artifact.zip" >&2; exit 2
+          fi
+        done
+        target=$(mktemp -d "$RUNNER_TEMP/reprodiff.XXXXXXXX")
+        (cd "$GITHUB_ACTION_PATH" && cargo build --locked --release -p reprodiff-cli --target-dir "$target")
+        code=0
+        "$target/release/reprodiff" diff "$LEFT_INPUT" "$RIGHT_INPUT" "${flags[@]}" --format=json || code=$?
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"

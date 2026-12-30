@@ -4,5 +4,5 @@ kind = "root-cause"
 expected_root_causes = ["BINARY_STRUCTURE_DIFF"]
 category = "root-cause"
 description = "Real ELF binaries compiled from the same directory; the right source adds the exported function extra_symbol."
-engine_check = "pending: compare_paths is not implemented in Phase 0; fixture properties are checked by tests/fixtures.rs"
+engine_check = "See tests/fixtures.rs for fixture properties and expected root causes"
 notes = ["Compiled binaries; see fixtures/README.md for compile commands."]
