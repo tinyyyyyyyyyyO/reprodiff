@@ -1,9 +1,3 @@
-# CI draft for reprodiff.
-# Local host notes (2026-12-29): rustfmt and clippy are available under
-# /home/box/.local/rust-1.85.1/bin. cargo-deny is not installed; the license
-# job runs the in-tree license-check binary (same allow-list as deny.toml).
-# fmt/clippy -D warnings and cargo test --workspace pass on this Linux host.
-
 name: ci
 
 on:
@@ -55,3 +49,82 @@ jobs:
       - run: cargo run --locked -p reprodiff-fixtures --bin license-check
       # Optional, when cargo-deny is installed:
       # - run: cargo deny check licenses
+
+  distribution:
+    name: package (${{ matrix.os }})
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.85.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cargo build --release --locked -p reprodiff-cli
+      - shell: bash
+        run: |
+          set -eu
+          exe=reprodiff
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=reprodiff.exe; fi
+          python scripts/reprodiff_checks.py --bin "target/release/$exe"
+          mkdir dist
+          cp "target/release/$exe" LICENSE-APACHE LICENSE-MIT README.md dist/
+          cd dist
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -m zipfile -c "reprodiff-$RUNNER_OS-$RUNNER_ARCH.zip" "$exe" LICENSE-APACHE LICENSE-MIT README.md
+          else
+            tar -czf "reprodiff-$RUNNER_OS-$RUNNER_ARCH.tar.gz" "$exe" LICENSE-APACHE LICENSE-MIT README.md
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reprodiff-${{ runner.os }}-${{ runner.arch }}
+          path: dist/reprodiff-*.*
+          if-no-files-found: error
+
+  action-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.85.1
+      - uses: ./
+        with:
+          left: fixtures/pairs/timestamp-drift-nested-tar-gz/left
+          right: fixtures/pairs/timestamp-drift-nested-tar-gz/right
+          ignore-noise: 'true'
+      - run: python3 scripts/check-packages.py
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.1.0'
+    needs: [test, fmt, clippy, license, distribution, action-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: reprodiff-*
+          merge-multiple: true
+          path: downloads
+      - name: Publish tested release archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd downloads
+          files=(reprodiff-*.tar.gz reprodiff-*.zip)
+          test "${#files[@]}" -eq 3
+          sha256sum "${files[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "reprodiff $GITHUB_REF_NAME" --notes-file ../CHANGELOG.md "${files[@]}" SHA256SUMS

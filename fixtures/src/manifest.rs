@@ -50,7 +50,7 @@ pub fn sidecar(fx: &Fixture) -> String {
     s.push_str(&format!("id = {}\n", q(fx.id)));
     s.push_str(&expectation_lines(fx));
     s.push_str(&format!("description = {}\n", q(fx.description)));
-    s.push_str("engine_check = \"pending: compare_paths is not implemented in Phase 0; fixture properties are checked by tests/fixtures.rs\"\n");
+    s.push_str("engine_check = \"See tests/fixtures.rs for fixture properties and expected root causes\"\n");
     if !fx.notes.is_empty() {
         s.push_str(&format!("notes = {}\n", arr(&fx.notes)));
     }

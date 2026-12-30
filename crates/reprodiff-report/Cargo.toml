@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 description = "Tree, JSON, Markdown, and SARIF reporters for reprodiff diff trees"
+repository = "https://github.com/tinyyyyyyyyyyO/reprodiff"
 publish = false
 
 [dependencies]

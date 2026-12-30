@@ -4,4 +4,4 @@ kind = "root-cause"
 expected_root_causes = ["CONTENT_DIFF"]
 category = "root-cause"
 description = "Synthetic .deb; ./etc/demo/demo.conf inside data.tar.gz differs by one byte (enabled=1 vs enabled=0)."
-engine_check = "pending: compare_paths is not implemented in Phase 0; fixture properties are checked by tests/fixtures.rs"
+engine_check = "See tests/fixtures.rs for fixture properties and expected root causes"

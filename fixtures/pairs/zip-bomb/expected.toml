@@ -5,5 +5,5 @@ expected_root_causes = []
 category = "zip-bomb"
 expected_outcome = "Comparison stops under ResourceLimits (compression ratio 1000 by default) with a TruncationWarning, without panic and with bounded memory."
 description = "Right side is a zip with one deflated member zeros.bin that expands to 1,000,000,000 zero bytes; left side is a small normal zip."
-engine_check = "pending: compare_paths is not implemented in Phase 0; fixture properties are checked by tests/fixtures.rs"
+engine_check = "See tests/fixtures.rs for fixture properties and expected root causes"
 notes = ["uncompressed_bytes=1000000000"]

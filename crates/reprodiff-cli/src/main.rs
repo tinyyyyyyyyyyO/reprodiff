@@ -38,9 +38,9 @@ OPTIONS FOR diff:
     --ignore-noise[=CAUSES]              Ignore noise causes. Without a value, ignores
                                          timestamp, ordering, metadata, and compression.
                                          With a value, ignores the comma-separated causes.
-    --fail-on <CAUSE>                    Exit 1 only if this cause remains (repeatable or
-                                         comma-separated). Without it, any remaining
-                                         difference exits 1.
+    --fail-on <CAUSE>                    Exit 1 if this cause remains (repeatable or
+                                         comma-separated). Truncation always exits 1,
+                                         even when the selected cause is absent.
     --max-depth <N>                      Maximum nesting depth (default: 32)
     --max-bytes <N>                      Maximum decompressed bytes budget (default: 4 GiB)
     -h, --help                           Print help
@@ -52,7 +52,7 @@ CAUSE TOKENS:
 
 EXIT CODES:
     0   no reportable difference (inputs identical, or only ignored noise remains)
-    1   differences found
+    1   reportable differences or incomplete comparison
     2   operational error (missing input, unreadable input, bad arguments)
 
 FORMATS:

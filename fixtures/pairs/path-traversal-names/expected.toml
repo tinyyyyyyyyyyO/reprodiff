@@ -5,5 +5,5 @@ expected_root_causes = []
 category = "path-traversal"
 expected_outcome = "Entry names ../../etc/passwd, /etc/passwd, backslash traversal, and symlink targets escaping the root are reported and never written outside the extraction or comparison root."
 description = "tar and zip archives containing parent-directory traversal names, an absolute name, and escaping symlink targets."
-engine_check = "pending: compare_paths is not implemented in Phase 0; fixture properties are checked by tests/fixtures.rs"
+engine_check = "See tests/fixtures.rs for fixture properties and expected root causes"
 notes = ["Names exist only inside archive bytes; the generator never extracts them."]
