@@ -1,11 +1,26 @@
 # reprodiff
 
 [![CI](https://github.com/tinyyyyyyyyyyO/reprodiff/actions/workflows/ci.yml/badge.svg)](https://github.com/tinyyyyyyyyyyO/reprodiff/actions/workflows/ci.yml)
-[Downloads](https://github.com/tinyyyyyyyyyyO/reprodiff/releases/latest) · [Example reports](samples/) · [Contribute](CONTRIBUTING.md)
+[Downloads](https://github.com/tinyyyyyyyyyyO/reprodiff/releases) · [Example reports](samples/) · [Contribute](CONTRIBUTING.md)
 
 **Two builds, different checksums. What changed?** Compare release archives, Python wheels, JARs, executables or directories. reprodiff follows nested files, groups differences by cause and suggests what to check next.
 
-For example, these two tarballs contain another compressed archive. A single timestamp inside that archive differs by one second.
+### Try a one-second difference
+
+[Download the Linux x86-64 preview and checksum](https://github.com/tinyyyyyyyyyyO/reprodiff/releases/tag/v0.1.0-rc.1). Extract it in a fresh directory. The included example hides a one-second timestamp change inside two layers of compressed archives.
+
+```sh
+./reprodiff diff example/left example/right
+```
+
+```text
+Root causes:
+  TIMESTAMP_DRIFT (1)
+    - example/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz!/gzip!/pkg/config.txt: mtime differs: 1700000000 vs 1700000001
+    fix: Normalize timestamps, for example with SOURCE_DATE_EPOCH or by clamping mtimes.
+```
+
+To run the same comparison from this checkout after installation, use the following commands.
 
 ```sh
 pair=fixtures/pairs/timestamp-drift-nested-tar-gz
@@ -13,14 +28,14 @@ reprodiff diff "$pair/left" "$pair/right"                  # exits 1
 reprodiff diff "$pair/left" "$pair/right" --ignore-noise   # exits 0
 ```
 
-The [full report](samples/timestamp-drift.tree.txt) points to `bundle/inner.tar.gz` and then `pkg/config.txt`. Its timestamp changed from `1700000000` to `1700000001`. Check how the build sets `SOURCE_DATE_EPOCH`.
+[See the complete comparison tree](samples/timestamp-drift.tree.txt).
 
 ## Install
 
-Download the [release archive](https://github.com/tinyyyyyyyyyyO/reprodiff/releases/latest) for your platform, check it against `SHA256SUMS`, extract it and run `reprodiff --version` from your PATH. Alternatively, build from this repository with Rust 1.85.1 and Cargo.
+Download the [release archive](https://github.com/tinyyyyyyyyyyO/reprodiff/releases) for your platform, check it against `SHA256SUMS`, extract it and run `reprodiff --version` from your PATH. Alternatively, build from this repository with Rust 1.85.1 and Cargo.
 
 ```sh
-cargo install --locked --path crates/reprodiff-cli
+cargo install --locked --git https://github.com/tinyyyyyyyyyyO/reprodiff --tag v0.1.0-rc.1 reprodiff-cli
 ```
 
 The CLI uses Rust libraries for parsing. It runs without external archive or diff tools. For a comparison from CI, the GitHub Action below builds the CLI from the specified revision.
@@ -49,7 +64,7 @@ Add this step after building or downloading both artifacts. Use a Linux runner w
 
 ```yaml
 - name: Compare release artifacts
-  uses: tinyyyyyyyyyyO/reprodiff@v0.1.0
+  uses: tinyyyyyyyyyyO/reprodiff@63ad4a2715b7d78fc20de507c543ea3135dfeca0 # v0.1.0-rc.1
   with:
     left: dist/build-a.whl
     right: dist/build-b.whl
