@@ -36,8 +36,8 @@
                 "path": "fixtures/pairs/timestamp-drift-nested-tar-gz/left/artifact.tar.gz!/gzip!/bundle/inner.tar.gz",
                 "kind": "gzip",
                 "status": "modified",
-                "left_digest": null,
-                "right_digest": null,
+                "left_digest": "a9de483926c2c89a49ed3fff16afa44324ac47dbfa160089dba6e2edc56965fd",
+                "right_digest": "675203256615036470dbc8c85ae3ae4213aedfcba8469c70701bca83adfc9e34",
                 "metadata": [
                   {"key": "size", "left": "710", "right": "713"}
                 ],

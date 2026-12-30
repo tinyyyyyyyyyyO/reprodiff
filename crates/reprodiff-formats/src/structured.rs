@@ -271,7 +271,7 @@ pub fn compare_structured(
                 child_path(left.path, "formatting"),
                 kind,
                 DiffStatus::Modified,
-                "bytes",
+                "formatting-bytes",
                 Some(format!("{} bytes", left.bytes.len())),
                 Some(format!("{} bytes", right.bytes.len())),
             );

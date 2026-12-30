@@ -61,7 +61,7 @@ Not checked: trademark databases, package registries other than crates.io and Ho
 
 ## Name parameterization
 
-- The product name is stored once, in "product-name.txt" at the repository root.
+- The product name is stored once, in "crates/reprodiff-core/product-name.txt" so the core package builds independently.
 - "crates/reprodiff-core/build.rs" reads that file and exposes it as the compile-time constant "reprodiff_core::PRODUCT_NAME".
 - "scripts/rename.sh <new-name>" rewrites "product-name.txt", renames crate directories that start with the old name, and replaces the old name in tracked text files including Cargo manifests. Review the result with "git diff" and "cargo test --workspace".
 

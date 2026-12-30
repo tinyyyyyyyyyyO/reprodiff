@@ -53,6 +53,31 @@ fn subtree_has_findings(node: &DiffNode) -> bool {
 fn metadata_cause(key: &MetadataKey) -> Option<RootCause> {
     match key {
         MetadataKey::Mtime => Some(RootCause::TimestampDrift),
+        MetadataKey::Other(name) if name == "member-mtime" => Some(RootCause::TimestampDrift),
+        MetadataKey::SymlinkTarget => Some(RootCause::ContentDiff),
+        MetadataKey::Other(name)
+            if matches!(
+                name.as_str(),
+                "hardlink-target"
+                    | "tar-typeflag"
+                    | "file_type"
+                    | "zip-decode-error"
+                    | "zip-crc-mismatch"
+                    | "left-parse-error"
+                    | "right-parse-error"
+                    | "tar-trailing-bytes"
+            ) =>
+        {
+            Some(RootCause::ContentDiff)
+        }
+        MetadataKey::Other(name)
+            if matches!(
+                name.as_str(),
+                "zip-comment" | "zip-member-comment" | "tar-padding"
+            ) =>
+        {
+            Some(RootCause::MetadataDrift)
+        }
         MetadataKey::EntryOrder => Some(RootCause::OrderingDrift),
         MetadataKey::Uid
         | MetadataKey::Gid
@@ -289,17 +314,27 @@ fn classify_node(node: &mut DiffNode) {
     // Propagate child causes that describe the parent difference? No: reports
     // collect causes across the subtree, so children keep their own findings.
 
+    if node.status == DiffStatus::TypeChanged && !has_cause(node, RootCause::ContentDiff) {
+        add(
+            node,
+            RootCause::ContentDiff,
+            Some("artifact kind changed".into()),
+        );
+    }
     let causes_now = subtree_causes(node);
-    let only_ordering = causes_now == vec![RootCause::OrderingDrift];
+    let ordering = causes_now.contains(&RootCause::OrderingDrift);
     let text_like = matches!(node.kind, NodeKind::Text | NodeKind::Json | NodeKind::Toml);
-    let detail_of_classified_parent = node.path.contains("!/formatting");
+    // Only a synthetic formatting detail is explained by its parent.
+    // A real archive member may itself be called formatting.txt.
+    let detail_of_classified_parent = node
+        .metadata
+        .iter()
+        .any(|m| matches!(&m.key, MetadataKey::Other(k) if k == "formatting-bytes"));
     if node.status != DiffStatus::Identical
         && !detail_of_classified_parent
         && !compression
         && (!subtree_has_findings(node)
-            || (text_like
-                && !only_ordering
-                && !subtree_causes(node).contains(&RootCause::ContentDiff)))
+            || (text_like && !ordering && !causes_now.contains(&RootCause::ContentDiff)))
     {
         let cause = if is_executable(node.kind) {
             RootCause::BinaryStructureDiff

@@ -475,7 +475,7 @@ fn zip_bomb_is_small_on_disk_and_stops_under_default_limits() {
 /// Engine check: compare_paths with format handlers and classification must
 /// attach the expected root-cause findings for each cause fixture.
 #[test]
-fn engine_classification_when_compare_paths_is_implemented() {
+fn engine_classifies_expected_causes_for_catalog_pairs() {
     let opts = CompareOptions::default();
     let compiled = load_compiled(&fixtures_dir()).unwrap();
     let mut exercised = 0;

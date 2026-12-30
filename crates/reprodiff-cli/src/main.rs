@@ -14,7 +14,7 @@
 use reprodiff_classify::{
     compare_paths, has_reportable_difference, ignore_causes, inspect, mark_ignored, noise_causes,
 };
-use reprodiff_core::{Artifact, CompareOptions, ResourceLimits, RootCause, PRODUCT_NAME};
+use reprodiff_core::{CompareOptions, ResourceLimits, RootCause, PRODUCT_NAME};
 use reprodiff_report::{render, Format};
 use std::io::Write;
 use std::path::Path;
@@ -272,8 +272,7 @@ fn read_file(path: &str) -> Result<Vec<u8>, String> {
         return Err(format!("{path}: not a regular file"));
     }
     if meta.file_type().is_symlink() {
-        // For inspect, read the link target as text; for file compare the engine
-        // handles symlinks via compare_paths.
+        // Inspect only the target text. Never follow the link.
         return std::fs::read_link(p)
             .map(|t| t.to_string_lossy().into_owned().into_bytes())
             .map_err(|e| format!("{path}: {e}"));
@@ -290,27 +289,15 @@ fn run_diff(args: DiffArgs) -> Result<i32, String> {
     };
     let left_path = Path::new(&args.left);
     let right_path = Path::new(&args.right);
-    let left_meta =
-        std::fs::symlink_metadata(left_path).map_err(|e| format!("{}: {e}", args.left))?;
-    let right_meta =
-        std::fs::symlink_metadata(right_path).map_err(|e| format!("{}: {e}", args.right))?;
-    let mut node = if left_meta.is_dir() || right_meta.is_dir() {
-        compare_paths(left_path, right_path, &options).map_err(|e| e.to_string())?
-    } else {
-        let left = read_file(&args.left)?;
-        let right = read_file(&args.right)?;
-        let la = Artifact {
-            path: &args.left,
-            bytes: &left,
-            mode: None,
-        };
-        let ra = Artifact {
-            path: &args.right,
-            bytes: &right,
-            mode: None,
-        };
-        reprodiff_classify::compare_and_classify(la, ra, &options).map_err(|e| e.to_string())?
-    };
+    // Share the filesystem rules for single paths and directory entries.
+    for path in [left_path, right_path] {
+        let meta =
+            std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if !(meta.is_dir() || meta.is_file() || meta.is_symlink()) {
+            return Err(format!("{}: unsupported file type", path.display()));
+        }
+    }
+    let mut node = compare_paths(left_path, right_path, &options).map_err(|e| e.to_string())?;
     if !args.ignore.is_empty() {
         let before = node.clone();
         ignore_causes(&mut node, &args.ignore);

@@ -1,12 +1,9 @@
 //! zip archive handler, including .whl, .jar, and .crate files.
 
-use std::io::{Cursor, Read};
-
 use reprodiff_core::{
     Artifact, Comparator, CompareContext, CompareError, DiffNode, DiffStatus, MetadataKey,
     NodeKind, Probe,
 };
-use zip::HasZipMetadata;
 
 use crate::common::{
     compare_members, diff_meta, display_bytes, finalize, hex, warning, BoundedWriter, DecodeError,
@@ -25,12 +22,7 @@ pub fn is_zip(data: &[u8]) -> bool {
         && matches!((data[2], data[3]), (3, 4) | (5, 6) | (7, 8))
 }
 
-fn method_code(m: zip::CompressionMethod) -> u16 {
-    #[allow(deprecated)]
-    m.to_u16()
-}
-
-fn dos_datetime(dt: zip::DateTime) -> String {
+fn dos_datetime(dt: rawzip::time::DosDateTime) -> String {
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
         dt.year(),
@@ -133,6 +125,8 @@ fn inflate_raw(data: &[u8], writer: &mut BoundedWriter<'_>) -> Result<(), Decode
 fn decode_member(
     method: u16,
     compressed: &[u8],
+    size: u64,
+    flags: u16,
     budget: &mut reprodiff_core::Budget,
 ) -> (
     Vec<u8>,
@@ -164,31 +158,27 @@ fn decode_member(
         }
         93 => {
             let mut w = BoundedWriter::new(budget, compressed.len() as u64);
-            let mut cursor = Cursor::new(compressed);
-            let res = match ruzstd::decoding::StreamingDecoder::new(&mut cursor) {
-                Ok(mut dec) => crate::common::copy_bounded(&mut dec, &mut w),
-                Err(e) => Err(DecodeError::Corrupt(e.to_string())),
-            };
+            let res = crate::compress::decompress_zstd(compressed, &mut w);
             finish_decode(res, w, &mut warnings)
         }
         14 => {
-            // zip LZMA: 4 byte header then lzma stream
+            // APPNOTE 5.8: SDK version, property length, properties, raw LZMA.
+            // ZIP omits the standalone stream's eight-byte size field. Bit 1
+            // indicates an end marker; otherwise use the directory size.
             let mut w = BoundedWriter::new(budget, compressed.len() as u64);
-            let body = if compressed.len() > 4 {
-                &compressed[4..]
-            } else {
-                compressed
-            };
-            let mut input = std::io::BufReader::new(body);
-            let res = match lzma_rs::lzma_decompress(&mut input, &mut w) {
-                Ok(()) => Ok(()),
-                Err(e) => {
-                    if let Some(hit) = crate::common::writer_limit(&w) {
-                        Err(DecodeError::Limit(hit))
-                    } else {
-                        Err(DecodeError::Corrupt(e.to_string()))
-                    }
+            let res = match compressed {
+                [_, _, 5, 0, body @ ..] if body.len() >= 5 => {
+                    let opts = lzma_rs::decompress::Options {
+                        unpacked_size: lzma_rs::decompress::UnpackedSize::UseProvided(
+                            (flags & 2 == 0).then_some(size),
+                        ),
+                        ..Default::default()
+                    };
+                    let mut input = body;
+                    lzma_rs::lzma_decompress_with_options(&mut input, &mut w, &opts)
+                        .map_err(|e| DecodeError::Corrupt(e.to_string()))
                 }
+                _ => Err(DecodeError::Corrupt("invalid ZIP-LZMA properties".into())),
             };
             finish_decode(res, w, &mut warnings)
         }
@@ -232,24 +222,33 @@ fn finish_decode(
 
 /// Parses a zip archive.
 pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -> ParsedArchive {
-    let mut archive = ParsedArchive::new_empty();
-    let cursor = Cursor::new(data);
-    let mut za = match zip::ZipArchive::new(cursor) {
+    let mut archive = ParsedArchive::default();
+    let za = match rawzip::ZipArchive::from_slice(data) {
         Ok(z) => z,
         Err(e) => {
             archive.error = Some(e.to_string());
             return archive;
         }
     };
-    let comment = za.comment().to_vec();
+    let comment = za.comment().as_bytes();
     if !comment.is_empty() {
         archive.meta.set(
             MetadataKey::Other("zip-comment".into()),
-            display_bytes(&comment),
+            display_bytes(comment),
         );
     }
-    let n = za.len();
-    for i in 0..n {
+    // Walk the central directory in order. A name-based reader would
+    // silently discard earlier entries with the same name.
+    let mut entries = za.entries();
+    loop {
+        let file = match entries.next_entry() {
+            Ok(Some(file)) => file,
+            Ok(None) => break,
+            Err(e) => {
+                archive.error = Some(e.to_string());
+                break;
+            }
+        };
         if let Err(e) = budget.charge_entry() {
             archive.warnings.push(warning(
                 e.limit,
@@ -258,42 +257,39 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
             ));
             break;
         }
-        let mut file = match za.by_index_raw(i) {
-            Ok(f) => f,
+        let entry = match za.get_entry(file.wayfinder()) {
+            Ok(entry) => entry,
             Err(e) => {
                 archive.error = Some(e.to_string());
                 break;
             }
         };
-        let md = file.get_metadata();
-        let name = display_bytes(file.name_raw());
-        let method = method_code(file.compression());
-        let encrypted = file.encrypted();
-        let external = md.external_attributes;
-        let extra = file.extra_data().unwrap_or(&[]).to_vec();
+        let name = display_bytes(file.file_path().as_bytes());
+        let method = file.compression_method().as_u16();
+        let encrypted = file.flags().is_encrypted();
+        let external = file.external_attributes();
+        let extra = file.extra_fields().remaining_bytes();
         let crc = file.crc32();
-        let usize_ = file.size();
-        let csize = file.compressed_size();
-        let dt = file.last_modified();
-        let unix_mode = file.unix_mode();
-        let is_symlink = file.is_symlink();
+        let usize_ = file.uncompressed_size_hint();
+        let csize = file.compressed_size_hint();
+        let dt = dos_datetime(file.last_modified_dos());
+        let unix_mode = (external != 0).then(|| file.mode().value());
+        let is_symlink = file.mode().is_symlink();
         let is_dir = file.is_dir();
-
-        let mut compressed = Vec::new();
-        if let Err(e) = file.read_to_end(&mut compressed) {
-            archive.error = Some(e.to_string());
-        }
-        drop(file);
-
+        let compressed = entry.data();
         let mut meta = MetaList::new();
-        if let Some(t) = extra_unix_mtime(&extra) {
+        if !file.comment().as_bytes().is_empty() {
+            meta.set(
+                MetadataKey::Other("zip-member-comment".into()),
+                display_bytes(file.comment().as_bytes()),
+            );
+        }
+        if let Some(t) = extra_unix_mtime(extra) {
             meta.set(MetadataKey::Mtime, t.to_string());
-        } else if let Some(dt) = dt {
-            meta.set(MetadataKey::Mtime, dos_datetime(dt));
+        } else {
+            meta.set(MetadataKey::Mtime, &dt);
         }
-        if let Some(dt) = dt {
-            meta.set(MetadataKey::Other("zip-dos-time".into()), dos_datetime(dt));
-        }
+        meta.set(MetadataKey::Other("zip-dos-time".into()), dt);
         meta.set(MetadataKey::CompressionMethod, method.to_string());
         meta.set(
             MetadataKey::ZipExternalAttributes,
@@ -308,7 +304,7 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
             csize.to_string(),
         );
         meta.set(MetadataKey::Other("zip-crc32".into()), format!("{crc:08x}"));
-        let (uid, gid) = extra_unix_ids(&extra);
+        let (uid, gid) = extra_unix_ids(extra);
         if let Some(u) = uid {
             meta.set(MetadataKey::Uid, u.to_string());
         }
@@ -319,7 +315,7 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
             meta.set(MetadataKey::Other("zip-encrypted".into()), "true");
         }
         if !extra.is_empty() {
-            meta.set(MetadataKey::Other("zip-extra".into()), hex(&extra));
+            meta.set(MetadataKey::Other("zip-extra".into()), hex(extra));
         }
 
         let mut warnings = Vec::new();
@@ -327,7 +323,7 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
         let mut payload = Vec::new();
         let mut has_payload = !is_dir;
         if encrypted {
-            payload = compressed;
+            payload = compressed.to_vec();
         } else if has_payload {
             // Refuse to expand members whose declared size already exceeds the
             // compression-ratio or remaining uncompressed budget. Without this
@@ -342,7 +338,7 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
             let csz = csize.max(1);
             let declared_over_ratio = declared > 0 && declared / csz > ratio_limit;
             let declared_over_budget = declared > remaining;
-            if !encrypted && method != 0 && (declared_over_ratio || declared_over_budget) {
+            if method != 0 && (declared_over_ratio || declared_over_budget) {
                 let limit = if declared_over_ratio {
                     reprodiff_core::LimitKind::CompressionRatio
                 } else {
@@ -359,7 +355,8 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
                 payload = Vec::new();
                 // Charge nothing: we did not expand.
             } else {
-                let (bytes, w, trunc, err) = decode_member(method, &compressed, budget);
+                let (bytes, w, trunc, err) =
+                    decode_member(method, compressed, usize_, file.flags().bits(), budget);
                 payload = bytes;
                 warnings = w;
                 for w in &mut warnings {
@@ -370,9 +367,13 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
                     meta.set(MetadataKey::Other("zip-decode-error".into()), e);
                 } else if !trunc && (method == 0 || matches!(method, 8 | 12 | 93 | 14)) {
                     let actual = crc32fast::hash(&payload);
-                    if actual != crc && !payload.is_empty()
-                        || (crc != 0 && actual != crc && payload.is_empty())
-                    {
+                    if payload.len() as u64 != usize_ {
+                        meta.set(
+                            MetadataKey::Other("zip-decode-error".into()),
+                            format!("expected {usize_} bytes, got {}", payload.len()),
+                        );
+                    }
+                    if actual != crc {
                         meta.set(
                             MetadataKey::Other("zip-crc-mismatch".into()),
                             format!("{actual:08x}"),
@@ -394,7 +395,7 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
         }
         archive.members.push(Member {
             name,
-            order: i,
+            order: archive.members.len(),
             meta,
             data: payload,
             mode: unix_mode,
@@ -405,15 +406,6 @@ pub fn parse_zip(data: &[u8], path: &str, budget: &mut reprodiff_core::Budget) -
         });
     }
     archive
-}
-
-trait EmptyArchive {
-    fn new_empty() -> Self;
-}
-impl EmptyArchive for ParsedArchive {
-    fn new_empty() -> Self {
-        ParsedArchive::default()
-    }
 }
 
 impl Comparator for ZipComparator {

@@ -8,8 +8,8 @@ description = "Reproducibility root-cause classification and single-artifact ins
 publish = false
 
 [dependencies]
-reprodiff-core = { path = "../reprodiff-core" }
-reprodiff-formats = { path = "../reprodiff-formats" }
+reprodiff-core = { version = "0.1.0", path = "../reprodiff-core" }
+reprodiff-formats = { version = "0.1.0", path = "../reprodiff-formats" }
 blake3 = "1.8.9"
 
 [dev-dependencies]

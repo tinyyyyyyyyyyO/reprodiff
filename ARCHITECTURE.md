@@ -7,7 +7,7 @@ reprodiff-cli ──> reprodiff-report
       │
       └──> reprodiff-classify ──> reprodiff-formats ──> reprodiff-core
                                         │                   │
-                                   zip, flate2, lzma-rs,   blake3, rayon
+                                   rawzip, flate2, lzma-rs,   blake3, rayon
                                    ruzstd, object,
                                    wasmparser, similar, toml
 
@@ -30,15 +30,15 @@ A `DiffNode` has a logical path (`outer!/inner/member` for nested entries), a `N
 
 ## Data flow
 
-1. The CLI checks both paths. If either is a directory, it calls `reprodiff_classify::compare_paths`, which uses the filesystem walk. Otherwise it reads both files and calls `compare_and_classify`.
-2. For files, `Engine` computes BLAKE3 digests. If the bytes are identical and the modes match, it returns an identical node without calling a handler.
+1. The CLI sends both paths to `reprodiff_classify::compare_paths`. The filesystem walk compares types, link targets and Unix mode bits for direct inputs and directory entries.
+2. For files, `Engine` computes BLAKE3 digests. If the bytes match, it records any mode difference and skips format dispatch.
 3. Otherwise each registered `Comparator` probes the pair. The strongest probe wins, and ties keep registration order. Compression wrappers are registered before archive handlers so a `.tar.gz` is unwrapped first. Text and binary handlers are fallbacks.
-4. Archive handlers decompress under the shared `Budget`, compare member metadata, and recurse into each member through `Dispatcher::compare_nested`.
+4. Archive handlers decompress under the shared `Budget`. The ZIP reader walks central directory records in order. Each archive indexes the positions of right-hand members by name and consumes those positions in order as it walks the left side. The index is used only for lookup. Each changed member retains the nested result from `Dispatcher::compare_nested`, including findings, status and digests. Member metadata is added to this result.
 5. `classify` walks the tree and attaches findings. The reporter renders it. The CLI applies `--ignore-noise` and `--fail-on` and chooses the exit code.
 
 ## BLAKE3 fast path
 
-Every file payload is hashed with BLAKE3. Directories are hashed as a Merkle tree over entry kind, permission bits, names, symlink targets, and child digests. If both directory digests match, the directory is reported identical without comparing children one by one. Identical archive members are skipped the same way through the byte fast path.
+Every file payload is hashed with BLAKE3. Directories are hashed as a Merkle tree over entry kind, permission bits, names, symlink targets, and child digests. If both directory digests match, the directory is reported identical without comparing children one by one. Archive members with equal payload bytes skip recursion but still compare metadata. If a handler finds no explanation for a raw byte difference, the engine records a content finding.
 
 Compression handlers decompress both sides and record the BLAKE3 digests of the decompressed payloads on the payload child node. The classifier uses those digests and any decompression warnings to decide whether the wrapper difference is compression noise.
 
@@ -65,7 +65,7 @@ Defaults: `max_depth = 32`, `max_entries = 1_000_000`, `max_uncompressed_bytes =
 
 Handlers charge decompressed output to the budget. A zip member whose declared uncompressed size already exceeds the ratio or the remaining byte budget is not inflated. Hitting a limit adds a `TruncationWarning` and marks the node modified. It does not panic. On this host the zip-bomb fixture finishes in about 3 ms with peak RSS at the process baseline, about 12 MiB.
 
-Malformed archives produce diagnostic nodes instead of panics. Property tests feed mutated byte streams to the parsers.
+Malformed archives produce diagnostic nodes instead of panics. Property tests mutate inputs drawn from both sides of the fixture catalog and exercise the production comparator and classifier with bounded resource limits.
 
 ## Safety rules
 

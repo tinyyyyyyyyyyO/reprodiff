@@ -2,6 +2,8 @@
 //! targets, which need a nightly toolchain.
 
 use proptest::prelude::*;
+use reprodiff_classify::compare_and_classify;
+use reprodiff_core::{Artifact, CompareOptions, ResourceLimits};
 use reprodiff_fixtures::archive::*;
 use reprodiff_fixtures::generate::{catalog, load_compiled};
 use reprodiff_fixtures::{fixtures_dir, license};
@@ -48,19 +50,15 @@ proptest! {
     /// Mutating a generated archive at arbitrary positions never panics readers.
     #[test]
     fn readers_do_not_panic_on_mutated_archives(
-        which in 0usize..4,
+        which in any::<usize>(),
         flips in proptest::collection::vec((any::<usize>(), any::<u8>()), 0..16),
         cut in any::<usize>(),
     ) {
         let c = compiled();
         let fx = catalog(&c);
-        let mut blobs: Vec<Vec<u8>> = Vec::new();
-        for f in &fx {
-            for b in f.left.values().chain(f.right.values()) {
-                blobs.push(b.clone());
-            }
-        }
-        let mut data = blobs[which % blobs.len()].clone();
+        let blobs: Vec<_> = fx.iter().flat_map(|f| f.left.values().chain(f.right.values())).collect();
+        let original = blobs[which % blobs.len()];
+        let mut data = original.clone();
         for (pos, v) in flips {
             if !data.is_empty() {
                 let i = pos % data.len();
@@ -74,6 +72,23 @@ proptest! {
         let _ = read_zip(&data);
         let _ = read_ar(&data);
         let _ = gunzip(&data);
+
+        // Exercise the actual dispatch, nested decoding and classification
+        // path as well as the fixture readers. Unexplained bytes still differ.
+        let opts = CompareOptions {
+            limits: ResourceLimits {
+                max_depth: 8,
+                max_entries: 1024,
+                max_uncompressed_bytes: 2 * 1024 * 1024,
+                ..Default::default()
+            },
+        };
+        let result = compare_and_classify(
+            Artifact { path: "fixture", bytes: original, mode: None },
+            Artifact { path: "fixture", bytes: &data, mode: None },
+            &opts,
+        ).unwrap();
+        prop_assert_eq!(result.is_identical(), original == &data);
     }
 
     /// tar round trip: names, sizes, and metadata survive writing and reading.

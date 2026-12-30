@@ -599,13 +599,17 @@ fn attach_children_one_sided(
 
 #[cfg(test)]
 mod tests {
-    use crate::{CompareOptions, DiffStatus, Engine};
+    use crate::Engine;
+    #[cfg(unix)]
+    use crate::{CompareOptions, DiffStatus};
     use std::fs;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     #[test]
     fn parallel_directory_walk_matches_sequential_reference() {
         use crate::{Budget, ResourceLimits};
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
 
         let root = std::env::temp_dir().join(format!(
@@ -656,6 +660,7 @@ mod tests {
                 fs::write(right.join(&name), format!("{body}changed\n")).unwrap();
             } else if roll == 8 {
                 fs::write(right.join(&name), &body).unwrap();
+                #[cfg(unix)]
                 fs::set_permissions(right.join(&name), fs::Permissions::from_mode(0o600)).unwrap();
             }
             // roll == 9: removed on the right
@@ -663,8 +668,11 @@ mod tests {
         for i in 0..20 {
             fs::write(right.join(format!("d{}/added{i}.txt", i % 6)), b"new").unwrap();
         }
-        symlink("f000.txt", left.join("link_a")).unwrap();
-        symlink("f001.txt", right.join("link_a")).unwrap();
+        #[cfg(unix)]
+        {
+            symlink("f000.txt", left.join("link_a")).unwrap();
+            symlink("f001.txt", right.join("link_a")).unwrap();
+        }
         fs::create_dir_all(left.join("only_left/inner")).unwrap();
         fs::write(left.join("only_left/inner/x"), b"x").unwrap();
         fs::write(right.join("file_instead_of_dir"), b"f").unwrap();
@@ -729,6 +737,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(unix)]
     #[test]
     fn real_filesystem_symlink_loops_do_not_recurse() {
         let root = std::env::temp_dir().join(format!(

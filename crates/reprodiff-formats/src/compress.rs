@@ -49,7 +49,7 @@ impl WrapFormat {
     pub fn detect(bytes: &[u8]) -> Option<WrapFormat> {
         if bytes.len() >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b {
             Some(WrapFormat::Gzip)
-        } else if bytes.len() >= 4 && bytes[..4] == [0x28, 0xb5, 0x2f, 0xfd] {
+        } else if bytes.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) || skippable_frame(bytes) {
             Some(WrapFormat::Zstd)
         } else if bytes.len() >= 6 && bytes[..6] == [0xfd, b'7', b'z', b'X', b'Z', 0x00] {
             Some(WrapFormat::Xz)
@@ -310,12 +310,20 @@ impl Read for CountingCursor<'_> {
     }
 }
 
-fn decompress_zstd(data: &[u8], writer: &mut BoundedWriter<'_>) -> Result<(), DecodeError> {
+// RFC 8878 section 3.1.2 permits all sixteen skippable frame IDs.
+fn skippable_frame(data: &[u8]) -> bool {
+    matches!(data, [0x50..=0x5f, 0x2a, 0x4d, 0x18, ..])
+}
+
+pub(crate) fn decompress_zstd(
+    data: &[u8],
+    writer: &mut BoundedWriter<'_>,
+) -> Result<(), DecodeError> {
     let mut pos = 0usize;
     let mut frames = 0usize;
     while pos < data.len() {
         let rest = &data[pos..];
-        if rest.len() >= 4 && rest[..4] == [0x50, 0x2a, 0x4d, 0x18] {
+        if skippable_frame(rest) {
             // Skippable frame.
             if rest.len() < 8 {
                 return Err(DecodeError::Corrupt("truncated skippable frame".into()));
@@ -327,23 +335,14 @@ fn decompress_zstd(data: &[u8], writer: &mut BoundedWriter<'_>) -> Result<(), De
             }
             continue;
         }
-        if rest.iter().all(|&b| b == 0) && frames > 0 {
-            break;
-        }
         let mut cursor = CountingCursor {
             inner: Cursor::new(rest),
             count: 0,
         };
         {
-            let mut dec = match ruzstd::decoding::StreamingDecoder::new(&mut cursor) {
-                Ok(d) => d,
-                Err(e) => {
-                    if frames == 0 {
-                        return Err(DecodeError::Corrupt(e.to_string()));
-                    }
-                    break;
-                }
-            };
+            // Failure after a valid prefix is still an incomplete decode.
+            let mut dec = ruzstd::decoding::StreamingDecoder::new(&mut cursor)
+                .map_err(|e| DecodeError::Corrupt(e.to_string()))?;
             copy_bounded(&mut dec, writer)?;
         }
         let consumed = cursor.count as usize;

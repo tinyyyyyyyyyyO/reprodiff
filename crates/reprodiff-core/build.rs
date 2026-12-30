@@ -1,9 +1,9 @@
-//! Exposes the product name from the workspace `product-name.txt` as the
+//! Exposes the product name from the packaged `product-name.txt` as the
 //! compile-time environment variable `REPRODIFF_PRODUCT_NAME`.
 use std::path::Path;
 
 fn main() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../product-name.txt");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("product-name.txt");
     println!("cargo:rerun-if-changed={}", path.display());
     let name = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));

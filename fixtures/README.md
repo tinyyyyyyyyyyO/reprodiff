@@ -77,23 +77,20 @@ Directory symlink loops are stored as placeholder files named
 created, so the tree is portable and the generator cannot hang on a loop.
 The tar in the same fixture contains real symlink entries.
 
-## Engine status
+## Engine coverage
 
-`compare_paths` returns `CompareError::NoComparator` ("not implemented in
-Phase 0"). Tests check fixture determinism, manifest coverage, and structural
-properties. `engine_classification_when_compare_paths_is_implemented` checks
-root causes only if `compare_paths` returns a diff; while the engine is
-unimplemented it does not claim classification was exercised.
+`tests/fixtures.rs` checks expected root causes with the full
+`reprodiff_classify::compare_paths` pipeline. The cases in
+`tests/audit_regressions.rs` cover nested findings, duplicate names, padding,
+unexplained byte changes, link targets, ZIP-LZMA and Zstandard frames.
 
 ## Budget note
 
-`Budget::charge_uncompressed(bytes, compressed_len)` compares
-`bytes / compressed_len` with `max_compression_ratio`, where `bytes` is the
-amount charged by that one call. A handler that charges decompressed output in
-small chunks will not trip the ratio limit, because each chunk is small.
-Charging the cumulative decompressed size of the stream as `bytes` would add
-that cumulative size to the total on every call. Handlers need a defined
-convention; this is recorded for Bot 1 and Bot 2.
+The production bounded writer charges output chunks to the shared byte
+budget and checks the cumulative compression ratio for each stream. ZIP
+entries with declared sizes above the configured ratio or remaining byte
+budget are skipped before inflation. The reference inflater also exercises
+the byte limit independently of the production reader.
 
 ## License check
 
@@ -111,9 +108,12 @@ cargo bench -p reprodiff-fixtures --bench harness
 ```
 
 The harness prints timings only for the current run and records no results.
-Engine benchmarks are pending.
+It measures fixture generation, a nested archive pair from disk, and TAR
+pairs with 1,000 to 16,000 entries in memory. Each comparison runs the full
+classifier and checks for timestamp drift before reporting a median.
 
 ## Fuzzing
 
 cargo-fuzz needs nightly. Property tests in `tests/properties.rs` use
-proptest on stable Rust instead.
+proptest on stable Rust. Mutations can draw from every catalog pair and
+exercise the bounded production comparison path as well as reference readers.

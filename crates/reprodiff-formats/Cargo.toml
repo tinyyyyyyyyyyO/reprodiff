@@ -8,8 +8,8 @@ description = "Format handlers for reprodiff: archives, compression, ELF/Mach-O/
 publish = false
 
 [dependencies]
-reprodiff-core = { path = "../reprodiff-core" }
-zip = { version = "2.6.1", default-features = false, features = ["deflate"] }
+reprodiff-core = { version = "0.1.0", path = "../reprodiff-core" }
+rawzip = "0.5.3"
 flate2 = { version = "1.2.0", default-features = false, features = ["rust_backend"] }
 lzma-rs = "0.3.0"
 ruzstd = "0.8.1"
@@ -18,3 +18,6 @@ object = { version = "0.37.3", default-features = false, features = ["read_core"
 wasmparser = "0.227.1"
 similar = "2.7.0"
 toml = { version = "0.8.23", default-features = false, features = ["parse", "preserve_order"] }
+
+[dev-dependencies]
+zip = { version = "2.6.1", default-features = false, features = ["deflate"] }

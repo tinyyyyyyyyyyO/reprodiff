@@ -3,11 +3,10 @@
 ## Setup
 
 - Rust 1.85.1 or newer compatible with `rust-version = "1.85"`. The lockfile pins some dependencies to versions that build on 1.85.1, so use `--locked`.
-- On the original development host the toolchain is at `/home/box/.local/rust-1.85.1/bin`.
 - No external archive or binary tools are needed. Fixture generation can optionally call `cc` to rebuild the ELF fixtures.
 
 ```bash
-git clone <this repository>   # local only until publication is approved
+git clone https://github.com/tinyyyyyyyyyyO/reprodiff.git
 cd reprodiff
 cargo build --locked --workspace
 ```
@@ -20,6 +19,17 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo run --locked -p reprodiff-fixtures --bin license-check
 ```
+
+For the release CLI checks, run the following from the repository root with Python 3.9+ and its `lzma` module. Five mode and symlink cases require POSIX.
+
+```bash
+cargo build --release --locked -p reprodiff-cli
+python3 scripts/reprodiff_checks.py --bin target/release/reprodiff
+```
+
+### Verify unpublished packages
+
+Run `python3 scripts/check-packages.py` on a clean checkout. The script vendors locked dependencies into a temporary directory, then runs `cargo package` with verification for each product crate in dependency order. Each verified package supplies the next crate's dependencies. This allows the check to run before any workspace crates are on crates.io. Nothing is published. To run offline after `cargo fetch --locked`, set `CARGO_NET_OFFLINE=true`.
 
 ## Fixtures
 
@@ -89,7 +99,7 @@ Add `--rebuild-binaries` only when you intentionally recompile the ELF fixtures 
 - Label identical ELF, archive, and other structured files with their real `NodeKind` on the identical-byte fast path.
 - Stream nested decompression so large archives use less memory.
 - Compare children of one-sided directories in parallel with the same deterministic budget replay.
-- Windows junction and reparse-point coverage. No Windows host was available during development.
+- Windows junction and reparse-point coverage.
 - Mach-O and PE reproducibility heuristics beyond the current build-id and UUID checks.
 
 ## Style

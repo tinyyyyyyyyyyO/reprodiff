@@ -1,6 +1,6 @@
 # reprodiff
 
-**Working title.** Dual-licensed `MIT OR Apache-2.0`. Local review candidate, not published.
+**Working title.** Dual-licensed `MIT OR Apache-2.0`. Unpublished review candidate.
 
 `reprodiff` compares two build artifacts and explains *why* they differ. It recurses into nested archives and packages (`.tar`, `.tar.gz`, `.zip`, `.whl`, `.jar`, `.crate`, `.ar`, `.deb`), looks inside ELF, Mach-O, PE, and WebAssembly binaries, and compares JSON, TOML, and text structurally. Each difference gets a machine-readable root cause and a remediation hint, for example `TIMESTAMP_DRIFT`, `ORDERING_DRIFT`, `METADATA_DRIFT`, `COMPRESSION_HEADER_DIFF`, `PATH_LEAK`, `BUILD_ID_OR_UUID_DIFF`, `BINARY_STRUCTURE_DIFF`, or `CONTENT_DIFF`.
 
@@ -19,9 +19,11 @@ cargo build --locked -p reprodiff-cli --release
 
 Exit codes: `0` no reportable difference, `1` differences found (or a `--fail-on` cause matched), `2` usage or I/O error.
 
-`--ignore-noise` without a value ignores timestamp, ordering, metadata, and compression drift, so you can check whether two builds are semantically identical. `--format` accepts `tree`, `json`, `markdown`, and `sarif`. `--max-depth` and `--max-bytes` tighten the resource limits.
+`--ignore-noise` without a value ignores timestamp, ordering, metadata, and compression drift, while keeping findings about changed content. A clean filtered result can still mean that the bytes differ. `--format` accepts `tree`, `json`, `markdown`, and `sarif`. `--max-depth` and `--max-bytes` tighten the resource limits.
 
-## Example: timestamp drift in a nested `.tar.gz`
+The default comparison reports extra zero padding after a TAR terminator and ZIP comments as metadata. It pairs repeated archive names in occurrence order. A byte difference with no explanation in the parsed fields produces `CONTENT_DIFF`. Files and directories use the same rules for symlink targets and file types.
+
+## Example of timestamp drift in a nested `.tar.gz`
 
 ```text
 Root causes:
@@ -30,7 +32,7 @@ Root causes:
     fix: Normalize timestamps, for example with SOURCE_DATE_EPOCH or by clamping mtimes.
 ```
 
-The full tree, plus JSON, Markdown, SARIF, and `inspect` output, is in [`samples/`](samples/).
+The full tree, plus JSON, Markdown, SARIF, and `inspect` output, is in [`samples/`](samples/). Directory digests include permission bits. The JSON example uses a Linux checkout with a `0022` umask.
 
 ## Compression differences
 
@@ -62,9 +64,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 This snippet was compiled and run against the timestamp-drift fixture on the development host.
 
+## Verification
+
+The [GitHub Actions run for the comparison fixes](https://github.com/tinyyyyyyyyyyO/reprodiff/actions/runs/52719751728) passed the Rust 1.85.1 workspace tests on Linux, macOS and Windows. Tests for Unix mode bits and Unix symlink creation run only on Unix. See [the workflow](.github/workflows/ci.yml) and [local checks](CONTRIBUTING.md#checks-before-a-patch) for coverage and reproduction steps.
+
 ## Benchmarks
 
-Linux x86_64, Intel Xeon, 8 CPUs, rustc 1.85.1, release build, warm page cache. Full method and raw context: [`docs/benchmarks-2026-12-29.md`](docs/benchmarks-2026-12-29.md).
+### Archive matching on 30 December 2026
+
+On one Linux x86-64 host, the release CLI compared two TAR files with 16,000 uniquely named empty entries and one changed timestamp in **91 ms** with indexed matching, down from **1,247 ms** at `53b652f`. Each median covers five separate processes after a warm-up with tree output sent to the null device. These timings include startup and rendering. The [benchmark harness](fixtures/benches/harness.rs) measures the comparison and classification steps separately from CLI overhead.
+
+### Earlier measurements from 29 December 2026
+
+These measurements predate the archive and filesystem fixes. Linux x86_64, Intel Xeon, 8 CPUs, rustc 1.85.1, release build, warm page cache. Full method and raw context: [`docs/benchmarks-2026-12-29.md`](docs/benchmarks-2026-12-29.md).
 
 | Measurement | Result |
 |---|---|
@@ -86,8 +98,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Limitations
 
-- macOS and Windows are covered by the CI draft but were not run. Only Linux x86_64 was tested.
-- **Identical-file fast path.** When `reprodiff diff` finds byte-identical files and no permission difference, it returns an identical node labeled as a plain file (`file`, `NodeKind::File`) without unpacking it. This includes identical ELF, Mach-O, PE, Wasm, and archive files. `diff` reports the specific format when the bytes differ. The separate `reprodiff inspect` command detects and parses those formats regardless. Inside two different gzip streams with identical decompressed payloads, the payload child is also recorded as identical without further unpacking.
+- **Identical-file fast path.** For byte-identical regular files, `reprodiff diff` skips unpacking and returns a plain file node (`file`, `NodeKind::File`). A change to Unix permissions alone produces `METADATA_DRIFT`. This includes identical ELF, Mach-O, PE, Wasm, and archive files. `diff` reports the specific format when the bytes differ. The separate `reprodiff inspect` command detects and parses those formats regardless. Inside two different gzip streams with identical decompressed payloads, the payload child is also recorded as identical without further unpacking.
 - **Memory use.** The recorded comparison of two differing nested archives, 50,155,520 bytes per side, peaked at **220,556 KiB RSS** (about 215 MiB), roughly **4.4 times** the size of one input. The identical pair used 100,820 KiB. Both sides and their decompressed nested members are held in memory, so memory use grows with input size and nesting. This figure is one measurement, not an upper bound.
 - One-sided directories (present on only one side) are listed sequentially. Two-sided directory comparison and subtree hashing run in parallel.
 - Directory symlink-loop fixtures use `*.symlink` placeholder files. Real filesystem symlink loops are covered by a unit test. Symlinks are never followed.
@@ -98,7 +109,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 - Streaming decompression that does not keep every nested member in memory.
 - Parallel listing of one-sided directories.
-- macOS and Windows verification.
+- Broader fixture coverage for Windows junctions and macOS universal binaries.
 
 ## License
 

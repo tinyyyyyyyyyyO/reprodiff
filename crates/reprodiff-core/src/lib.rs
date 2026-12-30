@@ -22,7 +22,7 @@ pub use engine::{digest_bytes, Engine};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// The product name, read from the workspace product-name.txt at build time.
+/// The product name, read from the packaged product-name.txt at build time.
 pub const PRODUCT_NAME: &str = env!("REPRODIFF_PRODUCT_NAME");
 
 /// Version of the JSON representation of [DiffNode] emitted by reporters.
